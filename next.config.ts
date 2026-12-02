@@ -8,6 +8,9 @@ const nextConfig: NextConfig = {
       ignore: [/^\/(?:api\/auth\/)?(?:verify-email|reset-password)(?:[/?]|$)/],
     },
   },
+  async redirects() {
+    return [{ source: '/dashboard', destination: '/garage', permanent: false }];
+  },
   async headers() {
     return ['/reset-password', '/verify-email'].map((source) => ({
       source,

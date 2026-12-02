@@ -1,0 +1,90 @@
+import { sql } from 'drizzle-orm';
+import {
+  bigint, boolean, check, date, foreignKey, index, integer, numeric, pgTable, text, timestamp,
+  unique, uniqueIndex, uuid, varchar,
+} from 'drizzle-orm/pg-core';
+
+import { user } from './auth';
+
+export const autoBrand = pgTable('auto_brands', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  name: varchar('name', { length: 80 }).notNull(),
+  slug: text('slug').notNull().unique(),
+  logo: text('logo'),
+  country: text('country'),
+}, (table) => [
+  uniqueIndex('auto_brand_name_key').on(sql`lower(${table.name})`),
+]);
+
+export const autoModel = pgTable('auto_models', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  brandId: uuid('brand_id').notNull().references(() => autoBrand.id),
+  name: varchar('name', { length: 80 }).notNull(),
+  slug: text('slug').notNull(),
+}, (table) => [
+  unique('auto_model_brand_slug_key').on(table.brandId, table.slug),
+  unique('auto_model_brand_id_key').on(table.brandId, table.id),
+  uniqueIndex('auto_model_brand_name_key').on(table.brandId, sql`lower(${table.name})`),
+]);
+
+export const auto = pgTable('autos', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  vin: varchar('vin', { length: 17 }).notNull().unique(),
+  brandId: uuid('brand_id').notNull(),
+  modelId: uuid('model_id').notNull(),
+  generation: varchar('generation', { length: 80 }),
+  productionYear: integer('production_year'),
+  engineCode: varchar('engine_code', { length: 50 }),
+  engineVolume: numeric('engine_volume', { precision: 4, scale: 2 }),
+  horsepower: integer('horsepower'),
+  fuelType: varchar('fuel_type', { length: 50 }),
+  transmission: varchar('transmission', { length: 50 }),
+  driveType: varchar('drive_type', { length: 50 }),
+  bodyType: varchar('body_type', { length: 50 }),
+  color: varchar('color', { length: 50 }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull(),
+}, (table) => [
+  foreignKey({
+    name: 'auto_brand_model_fk',
+    columns: [table.brandId, table.modelId],
+    foreignColumns: [autoModel.brandId, autoModel.id],
+  }),
+  index('auto_brand_model_idx').on(table.brandId, table.modelId),
+  check('auto_vin_format', sql`${table.vin} ~ '^[A-HJ-NPR-Z0-9]{17}$'`),
+  check('auto_production_year_check', sql`${table.productionYear} between 1886 and 2100`),
+  check('auto_engine_volume_check', sql`${table.engineVolume} >= 0`),
+  check('auto_horsepower_check', sql`${table.horsepower} between 1 and 9999`),
+]);
+
+export const autoOwnership = pgTable('auto_ownerships', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  autoId: uuid('auto_id').notNull().references(() => auto.id),
+  userId: text('user_id').notNull().references(() => user.id),
+  startedAt: date('started_at').notNull(),
+  endedAt: date('ended_at'),
+  purchaseMileage: integer('purchase_mileage'),
+  saleMileage: integer('sale_mileage'),
+  purchasePrice: bigint('purchase_price', { mode: 'number' }),
+  salePrice: bigint('sale_price', { mode: 'number' }),
+  nickname: varchar('nickname', { length: 80 }),
+  description: varchar('description', { length: 1000 }),
+  status: text('status', { enum: ['active', 'ended'] }).default('active').notNull(),
+  source: text('source', { enum: ['user_declared'] }).default('user_declared').notNull(),
+  verificationStatus: text('verification_status', { enum: ['unverified'] }).default('unverified').notNull(),
+  isPrimary: boolean('is_primary').default(false).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull(),
+}, (table) => [
+  uniqueIndex('auto_ownership_active_auto_key').on(table.autoId).where(sql`${table.status} = 'active'`),
+  uniqueIndex('auto_ownership_primary_user_key').on(table.userId).where(sql`${table.isPrimary}`),
+  index('auto_ownership_user_auto_idx').on(table.userId, table.autoId),
+  index('auto_ownership_auto_idx').on(table.autoId),
+  check('auto_ownership_status_check', sql`
+    (${table.status} = 'active' and ${table.endedAt} is null and ${table.saleMileage} is null and ${table.salePrice} is null)
+    or (${table.status} = 'ended' and ${table.endedAt} is not null and ${table.endedAt} >= ${table.startedAt} and not ${table.isPrimary})
+  `),
+  check('auto_ownership_source_check', sql`${table.source} = 'user_declared' and ${table.verificationStatus} = 'unverified'`),
+  check('auto_ownership_mileage_check', sql`${table.purchaseMileage} between 0 and 9999999 and ${table.saleMileage} between 0 and 9999999`),
+  check('auto_ownership_price_check', sql`${table.purchasePrice} between 0 and 99999999999 and ${table.salePrice} between 0 and 99999999999`),
+]);

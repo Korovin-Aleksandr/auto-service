@@ -1,19 +1,18 @@
 import { CarFront, ChevronLeft } from 'lucide-react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
 
 import styles from './screen-header.module.css';
 
 export function ScreenHeader({
   title,
   backHref,
-  action,
   wide = false,
+  titleAs: Title = 'h1',
 }: {
   title: string;
   backHref?: string;
-  action?: ReactNode;
   wide?: boolean;
+  titleAs?: 'h1' | 'p';
 }) {
   return (
     <header className={styles.header}>
@@ -25,8 +24,7 @@ export function ScreenHeader({
         ) : (
           <span className={styles.mark}><CarFront size={22} aria-hidden="true" /></span>
         )}
-        <h1 className={styles.title}>{title}</h1>
-        <div className={styles.trailing}>{action}</div>
+        <Title className={styles.title}>{title}</Title>
       </div>
     </header>
   );

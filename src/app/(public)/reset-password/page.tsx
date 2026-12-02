@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 
+import { PageLoader } from '@/shared/ui/page-loader';
 import { EmailLinkUnavailableScreen, ResetPasswordScreen } from '@/views/auth';
 
 async function ResetPassword({ searchParams }: PageProps<'/reset-password'>) {
@@ -9,5 +10,5 @@ async function ResetPassword({ searchParams }: PageProps<'/reset-password'>) {
 }
 
 export default function ResetPasswordPage(props: PageProps<'/reset-password'>) {
-  return <Suspense fallback={<p>Загрузка…</p>}><ResetPassword {...props} /></Suspense>;
+  return <Suspense fallback={<PageLoader />}><ResetPassword {...props} /></Suspense>;
 }

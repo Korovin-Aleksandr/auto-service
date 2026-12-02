@@ -1,0 +1,37 @@
+.loader {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  pointer-events: none;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: var(--radius-card);
+  color: var(--primary);
+  background: var(--primary-soft);
+  animation: car-colors 1.8s ease-in-out infinite;
+}
+
+@keyframes car-colors {
+  32% { color: #067d88; }
+  67% { color: #6544ce; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark {
+    animation: none;
+  }
+}

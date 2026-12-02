@@ -1,0 +1,136 @@
+.field {
+  position: relative;
+  min-width: 0;
+}
+
+.input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0.6rem 3.2rem 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--negative-ink);
+}
+
+.trigger,
+.close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.trigger {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 0.25rem;
+  transform: translateY(-50%);
+}
+
+.trigger:hover:not(:disabled),
+.close:hover {
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.trigger:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.dialog {
+  width: min(23rem, calc(100% - 1.5rem));
+  max-width: none;
+  max-height: calc(100dvh - 1.5rem);
+  margin: auto;
+  padding: clamp(0.65rem, 3vw, 1rem);
+  overflow: auto;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-card);
+}
+
+.dialog::backdrop {
+  background: rgb(20 29 41 / 52%);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.45rem;
+}
+
+.header h2 {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.dialog .calendar {
+  --rdp-accent-color: var(--primary);
+  --rdp-accent-background-color: var(--primary-soft);
+  --rdp-day-width: clamp(30px, 11vw, 44px);
+  --rdp-day-height: var(--rdp-day-width);
+  --rdp-day_button-width: var(--rdp-day-width);
+  --rdp-day_button-height: var(--rdp-day-height);
+  --rdp-day_button-border-radius: var(--radius-control);
+  --rdp-disabled-opacity: 0.45;
+  --rdp-nav_button-width: clamp(26px, 9.5vw, 36px);
+  --rdp-nav-height: 44px;
+
+  display: grid;
+  justify-items: center;
+}
+
+.calendar .dropdown {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}
+
+.calendar .caption {
+  gap: 0.3rem;
+  min-height: 40px;
+  padding-inline: 0.45rem;
+  font-size: 0.93rem;
+  font-weight: 650;
+  text-transform: capitalize;
+}
+
+.calendar .caption svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.calendar .dayButton {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar .dayButton:hover:not(:disabled) {
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.calendar .selected .dayButton,
+.calendar .selected .dayButton:hover {
+  background: var(--primary);
+  color: var(--surface);
+  font-weight: 700;
+}
