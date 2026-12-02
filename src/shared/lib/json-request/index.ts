@@ -1,0 +1,34 @@
+import { z } from 'zod';
+
+const errorSchema = z.object({
+  code: z.string().optional(),
+  message: z.string(),
+  fieldErrors: z.record(z.string(), z.array(z.string())).optional(),
+});
+
+export class RequestError extends Error {
+  constructor(
+    message: string,
+    public readonly code?: string,
+    public readonly fieldErrors?: Record<string, string[]>,
+  ) {
+    super(message);
+  }
+}
+
+export async function sendJson(url: string, method: 'POST' | 'PATCH' | 'PUT', body?: object): Promise<unknown> {
+  const response = await fetch(url, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const result: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = errorSchema.safeParse(result);
+    throw new RequestError(
+      error.data?.message ?? 'Не удалось сохранить данные. Попробуйте ещё раз.',
+      error.data?.code, error.data?.fieldErrors,
+    );
+  }
+  return result;
+}

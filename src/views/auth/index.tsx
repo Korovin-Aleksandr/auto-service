@@ -120,4 +120,5 @@ export function ResetPasswordScreen({ token }: { token?: string }) {
   );
 }
 
-export { AccountScreen, DashboardScreen, ProtectedShell } from './protected';
+export { AccountScreen, ProtectedShell } from './protected';
+export { SignOut } from './session-controls';

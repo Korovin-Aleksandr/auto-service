@@ -8,6 +8,20 @@
       "when": 1796198902779,
       "tag": "0000_better-auth",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796208667223,
+      "tag": "0001_garage",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796208908740,
+      "tag": "0002_garage_catalog",
+      "breakpoints": true
     }
   ]
 }

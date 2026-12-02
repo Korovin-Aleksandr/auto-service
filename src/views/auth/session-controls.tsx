@@ -84,11 +84,12 @@ export function SignOut() {
   }
 
   return (
-    <div>
-      <button className={styles.headerAction} type="button" disabled={busy} onClick={signOut} aria-label="Выйти">
+    <div className={styles.signOut}>
+      <button className={styles.signOutButton} type="button" disabled={busy} onClick={signOut}>
         <LogOut size={20} aria-hidden="true" />
+        {busy ? 'Выходим…' : 'Выйти из аккаунта'}
       </button>
-      {error && <p className={styles.headerError} role="alert">Не удалось выйти. Попробуйте ещё раз.</p>}
+      {error && <p className={styles.error} role="alert">Не удалось выйти. Попробуйте ещё раз.</p>}
     </div>
   );
 }

@@ -17,6 +17,7 @@
 
 .wide {
   max-width: 720px;
+  grid-template-columns: 44px minmax(0, 1fr);
 }
 
 .title {
@@ -51,11 +52,6 @@
 
 .header :focus-visible {
   outline-color: var(--on-header);
-}
-
-.trailing {
-  position: relative;
-  min-width: 0;
 }
 
 @media (min-width: 640px) {

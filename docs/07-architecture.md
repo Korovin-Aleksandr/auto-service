@@ -50,7 +50,6 @@ src/
       vin-search/          # PUBLIC
     layout.tsx
   views/
-    dashboard/
     garage/
     auto/
     journal/

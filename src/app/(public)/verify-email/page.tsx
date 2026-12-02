@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 
+import { PageLoader } from '@/shared/ui/page-loader';
 import { EmailLinkUnavailableScreen, VerifyEmailScreen } from '@/views/auth';
 
 async function VerifyEmail({ searchParams }: PageProps<'/verify-email'>) {
@@ -9,5 +10,5 @@ async function VerifyEmail({ searchParams }: PageProps<'/verify-email'>) {
 }
 
 export default function VerifyEmailPage(props: PageProps<'/verify-email'>) {
-  return <Suspense fallback={<p>Загрузка…</p>}><VerifyEmail {...props} /></Suspense>;
+  return <Suspense fallback={<PageLoader />}><VerifyEmail {...props} /></Suspense>;
 }

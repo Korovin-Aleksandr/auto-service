@@ -57,3 +57,34 @@ input {
   outline: 3px solid var(--primary);
   outline-offset: 3px;
 }
+
+/* Route error boundaries render without the page stylesheet. */
+.route-error {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+  padding: 1rem;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.route-error > h2 {
+  font-size: 1.15rem;
+}
+
+.route-error > button {
+  min-height: 44px;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--primary-ink);
+  font-size: 0.95rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.route-error > button:hover {
+  background: var(--primary-soft);
+}

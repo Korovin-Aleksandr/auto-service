@@ -2,7 +2,6 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CircleAlert, CircleCheck, LockKeyhole, Mail, UserRound, type LucideIcon } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
@@ -69,7 +68,6 @@ export function AuthForm({ mode, token, onSuccess }: {
   onSuccess?: () => void;
 }) {
   const config = forms[mode];
-  const router = useRouter();
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<FormValues>({
@@ -92,7 +90,7 @@ export function AuthForm({ mode, token, onSuccess }: {
         return;
       }
       if (mode === 'login') {
-        router.replace('/dashboard');
+        window.location.replace('/garage');
         return;
       }
       reset();
