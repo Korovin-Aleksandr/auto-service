@@ -1,34 +1,40 @@
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  color-scheme: light;
+  --canvas: #f0f3f9;
+  --surface: #fff;
+  --surface-subtle: #f7f9fc;
+  --ink: #131b27;
+  --muted: #465469;
+  --header: #1c2633;
+  --header-deep: #141d29;
+  --on-header: #f8faff;
+  --primary: #1358dc;
+  --primary-hover: #1049b8;
+  --primary-soft: #e8efff;
+  --primary-ink: #1247b1;
+  --border: #c8d2e1;
+  --divider: #e4e9f1;
+  --positive-surface: #e5f6eb;
+  --positive-ink: #166339;
+  --negative-surface: #ffeded;
+  --negative-ink: #912929;
+  --radius-control: 12px;
+  --radius-card: 18px;
+  --radius-sheet: 26px;
+  --shadow-card: 0 2px 6px rgb(22 38 63 / 7%), 0 8px 20px rgb(22 38 63 / 6%);
 }
 
 html {
-  height: 100%;
-}
-
-html,
-body {
-  max-width: 100vw;
-  overflow-x: hidden;
-}
-
-body {
   min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+}
+
+body {
+  min-height: 100svh;
+  color: var(--ink);
+  background: var(--canvas);
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
 * {
@@ -42,8 +48,12 @@ a {
   text-decoration: none;
 }
 
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
-  }
+button,
+input {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
 }

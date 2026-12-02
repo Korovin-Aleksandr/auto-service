@@ -1,0 +1,188 @@
+# 02. Сущности предметной области
+
+Статус: предварительная логическая модель. Поля `id` — внутренние идентификаторы (для доменных сущностей предлагается UUID; идентификаторы Better Auth определяются его схемой). `?` обозначает необязательное поле. Для изменяемых сущностей предусматриваются `createdAt`, `updatedAt`, если не указано иначе. Справочники могут быть статическими или таблицами; окончательная физическая схема будет отдельным этапом. Все ссылки на пользователя совместимы с типом ID Better Auth.
+
+## 1. Авторизация и профиль
+
+| Сущность | Поля и назначение |
+|---|---|
+| User | `id`, `name`, `email`, `emailVerified`, `image?`, `role`, `createdAt`, `updatedAt`. Пользователь и глобальная роль (user/admin). |
+| Session | Сессия Better Auth: идентификатор, пользователь, токен, срок действия, служебные поля. |
+| Account | Учётная запись провайдера Better Auth, связь с пользователем, данные авторизации, включая защищённое представление пароля для входа по паролю. |
+| Verification | Временные данные подтверждения почты и восстановления доступа, срок действия. |
+
+Точная схема Session/Account/Verification генерируется под выбранную конфигурацию Better Auth, а не проектируется вручную.
+
+## 2. Автомобиль и владение
+
+### Auto — автомобиль (`autos`)
+
+| Поле | Назначение |
+|---|---|
+| id | Внутренний идентификатор |
+| vin | Нормализованный уникальный VIN |
+| brandId, modelId | Марка и модель |
+| generation? | Поколение |
+| productionYear? | Год выпуска |
+| engineCode?, engineVolume?, horsepower? | Двигатель, объём, мощность |
+| fuelType?, transmission?, driveType?, bodyType?, color? | Характеристики |
+| createdAt, updatedAt | Служебные даты |
+
+Не содержит `userId`. Текущий одометр определяется по доступной актуальной записи `MileageRecord`. VIN не является доказательством владения. Поддержка автомобилей без стандартного VIN пока не утверждена.
+
+### AutoBrand, AutoModel
+
+- `AutoBrand`: `id`, `name`, `slug`, `logo?`, `country?`. Справочник марок.
+- `AutoModel`: `id`, `brandId`, `name`, `slug`. Справочник моделей, уникальность имени/slug в пределах марки.
+- `AutoGeneration` и `AutoModification` — отложенные справочники. В первом релизе дополнительные характеристики вводятся вручную.
+
+### AutoOwnership — период владения (`auto_ownerships`)
+
+| Поле | Назначение |
+|---|---|
+| id, autoId, userId | Период, автомобиль, пользователь |
+| startedAt, endedAt? | Даты начала и завершения |
+| purchaseMileage?, saleMileage? | Одометр при покупке/продаже |
+| purchasePrice?, salePrice? | Стоимость покупки/продажи, копейки; приватно |
+| nickname?, description? | Личное имя и описание |
+| status | active / ended; источник сведений и статус подтверждения хранятся отдельно |
+| createdAt, updatedAt | Служебные даты |
+
+При первом добавлении нового VIN создаётся активный период по заявлению пользователя. Он сразу даёт доступ к личному гаражу и ведению записей своего периода. Источник сведений фиксируется, статус подтверждения остаётся неподтверждённым. В первом релизе на автомобиль допускается один активный период, включая период, созданный по заявлению пользователя. На этапе публичной платформы действует требование об одном активном подтверждённом периоде. Повторная покупка создаёт новый период. Связь с периодом позволяет разделять записи и расходы одного пользователя при повторном владении. Правила разрешения спорных владений требуют отдельного согласования.
+
+### OwnershipClaim — заявка на владение
+
+`id`, `autoId`, `applicantId`, `status` (pending/approved/rejected/cancelled), `evidence?` (ссылки на приватные подтверждающие материалы), `reviewerId?`, `reviewComment?`, `reviewedAt?`, `createdAt`, `updatedAt`. Не предоставляет права владения до подтверждения. Для первоначальной регистрации VIN фиксируется источник утверждения о владении; самостоятельное добавление не означает независимую проверку. Механизм передачи/проверки — этап публичной платформы; до его готовности не разрешать захват уже зарегистрированного VIN.
+
+## 3. Бортжурнал
+
+### AutoEvent — событие автомобиля (`auto_events`)
+
+| Поле | Назначение |
+|---|---|
+| id, autoId | Событие и автомобиль |
+| ownershipId | Период владения, в рамках которого внесены данные |
+| authorId | Автор создания |
+| categoryId | Категория |
+| title | Название |
+| description? | Подробности |
+| eventDate | Дата выполнения/события |
+| mileage? | Одометр в момент события |
+| executionType? | self / service / dealer / unspecified |
+| serviceCenterName? | Название сервиса, свободный ввод |
+| visibility | private по умолчанию; публичность/отчёт дополнительно проверяют разрешения |
+| createdAt, updatedAt | Фактические даты создания и изменения |
+
+Обязательные поля формы: название, категория, дата. `autoId`, `ownershipId`, `authorId` определяются/проверяются сервером. `ownershipId` не означает, что автор обязательно был собственником в дату выполнения работ: исторические сведения, внесённые позднее, должны явно маркироваться по источнику и дате. Не допускается редактирование чужих событий.
+
+### EventCategory
+
+`id/code`, `name`, `icon?`, `isActive` (если справочник в БД). Начальный перечень: maintenance (ТО), repair, tuning, improvement, tires, detailing, diagnostics, bodywork, accident_damage, travel, photoshoot, milestone, documents, other. Позже — технические подкатегории.
+
+### EventItem — позиция события
+
+`id`, `eventId`, `type` (work/part/material), `name`, `manufacturer?`, `partNumber?`, `quantity?`, `description?`, `createdAt`, `updatedAt`. Цена учитывается через `Expense`, чтобы не было двух источников финансовых сумм. Наличие позиций необязательно.
+
+### EventRevision — история изменений
+
+`id`, `eventId`, `revisionAuthorId` (автор изменения), `previousData` (JSONB), `newData` (JSONB), `createdAt`. Сервер создаёт ревизию при значимом изменении. Ревизии приватны; не являются бессрочным архивом персональных данных, применяются правила хранения и удаления. Изменения связанных позиций/расходов, если они относятся к публикуемой истории, также должны отражаться в аудите.
+
+## 4. Пробег
+
+### MileageRecord
+
+`id`, `autoId`, `ownershipId`, `authorId`, `eventId?`, `fuelRecordId?` (предлагаемая ссылка на источник), `mileage`, `recordedAt`, `source` (manual/event/fuel/purchase/sale), `createdAt`, `updatedAt`. `mileage` — показание одометра, не расстояние поездки. Для связанного источника создаётся не более одной записи показаний. При исправлении или удалении источника зависимая запись синхронизируется. Аномалии пробега не являются автоматически доказательством скрутки.
+
+## 5. Расходы
+
+### Expense
+
+| Поле | Назначение |
+|---|---|
+| id, autoId, ownershipId, authorId | Идентификация и принадлежность |
+| eventId?, eventItemId? | Связь с событием и/или его позицией |
+| categoryId | Категория расхода |
+| title | Название |
+| amount | Сумма в целых копейках, RUB |
+| expenseDate | Дата расхода |
+| description? | Комментарий |
+| createdAt, updatedAt | Служебные даты |
+
+`currency` отсутствует. Сумма события — сумма связанных расходов. Покупка/продажа автомобиля хранятся в AutoOwnership и не включаются в эксплуатационные расходы автоматически.
+
+### ExpenseCategory
+
+`id/code`, `name`, `icon?`, `isActive` (если таблица). fuel, maintenance, repair, parts, tuning, improvement, tires, detailing, insurance, tax, parking, car_wash, toll_road, fine, other.
+
+## 6. Топливо
+
+### FuelRecord (`fuel_records`)
+
+| Поле | Назначение |
+|---|---|
+| id, autoId, ownershipId, authorId | Заправка и принадлежность |
+| expenseId | Уникальная связь с расходом текущей заправки |
+| fuelType | Тип топлива |
+| liters | Литры, положительное десятичное значение |
+| pricePerLiter | Цена литра, целые копейки |
+| distanceKm? | Введённое расстояние с предыдущей заправки |
+| odometer? | Текущее показание одометра |
+| gasStation? | Название АЗС |
+| description? | Комментарий |
+| refueledAt | Дата и время заправки |
+| createdAt, updatedAt | Служебные даты |
+
+`isFullTank` отсутствует. Предыдущая запись определяется сервером по хронологии в том же периоде владения. `pricePerLiter` предыдущей записи используется для расчёта предыдущего интервала; отдельное поле `previousPricePerLiter` не требуется. Расстояние интервала определяется из `distanceKm` или разности одометров. Полный алгоритм — [05-fuel-calculation.md](05-fuel-calculation.md).
+
+Вычисляемые поля ответа (не обязательные столбцы): `previousFuelRecordId`, `intervalDistanceKm`, `estimatedConsumptionPer100Km`, `estimatedIntervalCost`, `estimatedCostPerKm`, `estimatedCostPer100Km`, `refuelingCost`, `calculationStatus`. Оценка интервала не создаёт второй Expense.
+
+## 7. Файлы
+
+### Attachment
+
+`id`, `autoId?`, `ownershipId?` (предлагается для разграничения доступа), `eventId?`, `uploadedBy`, `type`, `storageKey`, `fileName`, `mimeType`, `size`, `visibility`, `createdAt`. Для автомобильного вложения `autoId` и период обязательны по правилам доступа; для аватара связь с автомобилем не нужна. Типы: фото автомобиля, работ, запчастей, чек, заказ-наряд, диагностика, прочее. Оригиналы — в приватном S3-совместимом хранилище; метаданные — в БД. Обложка гаража привязывается к периоду владения (предлагаемое `coverImageId?` у AutoOwnership), чтобы новый владелец не наследовал чужую личную фотографию.
+
+## 8. Публичный профиль и разрешения (этап публичной платформы)
+
+- `AutoProfile`: `id`, `autoId`, `ownershipId`, `slug`, `coverImageId?`, `description?`, `isPublic`, `showMileage`, `showExpenses`, `showEvents`, `showAchievements` (последнее только при реализации наград), `createdAt`, `updatedAt`.
+- `SharingPermission`: `id`, `userId`, `autoId`, `ownershipId`, `scope`, `purpose` (public_profile/next_owner/commercial_report), `grantedAt`, `revokedAt?`, `policyVersion`. `scope` должен позволять ограничить категории, записи и материалы; точное представление согласуется перед SQL-схемой. Разрешение на один режим не даёт разрешения на другой.
+- Передача автомобиля: предлагается `OwnershipTransfer` либо защищённая одноразовая заявка/токен (выбор при проектировании): авто, инициатор, срок действия, хеш секрета, статус использования. Не хранить открытый секрет.
+
+## 9. Коммерческие отчёты (отложено)
+
+| Сущность | Предварительное назначение и поля |
+|---|---|
+| AutoReport | `id`, `autoId`, `generatedAt`, `snapshot`, `schemaVersion`, `status`. Снимок разрешённой истории; политика хранения требует согласования. |
+| ReportPurchase | `id`, `reportId`, `buyerId`, `amount`, `purchasedAt`, `accessExpiresAt?`, `status`. Право доступа покупателя. |
+| Payment | `id`, `purchaseId`, `provider`, `providerPaymentId`, `amount`, `status`, `createdAt`, `updatedAt`. Платёж; идемпотентность и проверка вебхуков — при реализации. |
+
+## 10. Отложенные сущности
+
+- `Achievement`, `UserAchievement`, `AutoAchievement`, `AchievementProgress`, `ExperienceTransaction` — только направления расширения. Схемы, условия получения и XP не утверждены и не нужны в MVP.
+- `Notification`, `ServiceCenter`, `EventVerification`, `AutoAccess`, `AutoGeneration`, `AutoModification`, `MaintenanceReminder`, `ActivityLog` — будущие направления. Минимальный аудит критических административных действий нужен до публичного запуска, даже если общий ActivityLog отложен.
+
+## 11. Основные связи
+
+```mermaid
+erDiagram
+    USER ||--o{ AUTO_OWNERSHIP : owns
+    AUTO_BRAND ||--o{ AUTO_MODEL : includes
+    AUTO_MODEL ||--o{ AUTO : identifies
+    AUTO ||--o{ AUTO_OWNERSHIP : history
+    AUTO_OWNERSHIP ||--o{ AUTO_EVENT : records
+    USER ||--o{ AUTO_EVENT : authors
+    AUTO_EVENT ||--o{ EVENT_ITEM : contains
+    AUTO_EVENT ||--o{ EVENT_REVISION : revisions
+    AUTO_EVENT o|--o{ EXPENSE : costs
+    EVENT_ITEM o|--o{ EXPENSE : item_costs
+    AUTO_OWNERSHIP ||--o{ EXPENSE : expenses
+    AUTO_OWNERSHIP ||--o{ FUEL_RECORD : refuels
+    FUEL_RECORD o|--|| EXPENSE : creates
+    AUTO_OWNERSHIP ||--o{ MILEAGE_RECORD : mileage
+    AUTO_EVENT o|--o{ ATTACHMENT : files
+    AUTO_OWNERSHIP ||--o{ SHARING_PERMISSION : grants
+    AUTO_OWNERSHIP ||--o| AUTO_PROFILE : profile
+    AUTO ||--o{ OWNERSHIP_CLAIM : claims
+```
+
+Диаграмма логическая, сокращённая: прямые ссылки `autoId`, `authorId` и часть справочников опущены для читаемости. Сервер и ограничения БД обеспечивают согласованность авто, владения, источника и автора. Не следует каскадно удалять чужие данные при закрытии периода владения.

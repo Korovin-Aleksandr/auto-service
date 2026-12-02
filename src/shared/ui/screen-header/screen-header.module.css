@@ -1,0 +1,66 @@
+.header {
+  padding: max(12px, env(safe-area-inset-top)) 16px 33px;
+  background: linear-gradient(160deg, var(--header) 35%, var(--header-deep));
+  color: var(--on-header);
+}
+
+.bar,
+.wide {
+  max-width: 440px;
+  margin-inline: auto;
+  display: grid;
+  min-height: 54px;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+}
+
+.wide {
+  max-width: 720px;
+}
+
+.title {
+  font-size: clamp(17px, 4.4vw, 22px);
+  font-weight: 720;
+  line-height: 1.22;
+  text-align: center;
+  letter-spacing: -.025em;
+}
+
+.wide .title {
+  font-size: clamp(20px, 5vw, 27px);
+  text-align: start;
+}
+
+.back,
+.mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control);
+}
+
+.mark {
+  background: rgb(255 255 255 / 9%);
+}
+
+.back:hover {
+  background: rgb(255 255 255 / 12%);
+}
+
+.header :focus-visible {
+  outline-color: var(--on-header);
+}
+
+.trailing {
+  position: relative;
+  min-width: 0;
+}
+
+@media (min-width: 640px) {
+  .header {
+    padding-top: 21px;
+    padding-bottom: 42px;
+  }
+}

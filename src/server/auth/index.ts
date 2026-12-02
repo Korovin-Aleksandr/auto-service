@@ -1,0 +1,93 @@
+import 'server-only';
+
+import { betterAuth } from 'better-auth';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { nextCookies } from 'better-auth/next-js';
+import { headers } from 'next/headers';
+
+import { getDb } from '@/server/db';
+
+import { scheduleAuthEmail } from './email';
+
+export const authBasePath = '/api/auth';
+export const verifyEmailCallback = '/verify-email?status=verified';
+export const resetPasswordCallback = '/reset-password';
+
+export function getAuthOrigin() {
+  return new URL(process.env.BETTER_AUTH_URL ?? 'http://localhost:3000').origin;
+}
+
+function createAuth() {
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret || new TextEncoder().encode(secret).length < 32) {
+    throw new Error('Задайте BETTER_AUTH_SECRET длиной не менее 32 байт.');
+  }
+  const origin = getAuthOrigin();
+  if (process.env.NODE_ENV === 'production' && !origin.startsWith('https://')) {
+    throw new Error('BETTER_AUTH_URL должен использовать HTTPS в production.');
+  }
+
+  return betterAuth({
+    baseURL: origin,
+    basePath: authBasePath,
+    secret,
+    database: drizzleAdapter(getDb(), { provider: 'pg', transaction: true }),
+    user: {
+      additionalFields: {
+        role: {
+          type: ['user', 'admin'],
+          required: true,
+          defaultValue: 'user',
+          input: false,
+        },
+      },
+    },
+    emailAndPassword: {
+      enabled: true,
+      autoSignIn: false,
+      requireEmailVerification: true,
+      minPasswordLength: 8,
+      maxPasswordLength: 128,
+      resetPasswordTokenExpiresIn: 3600,
+      revokeSessionsOnPasswordReset: true,
+      async sendResetPassword({ user, url }) {
+        scheduleAuthEmail(user.email, 'Восстановление пароля', 'Чтобы задать новый пароль, откройте ссылку:\n\n' + url);
+      },
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      sendOnSignIn: false,
+      autoSignInAfterVerification: false,
+      expiresIn: 3600,
+      async sendVerificationEmail({ user, url }) {
+        scheduleAuthEmail(user.email, 'Подтверждение электронной почты', 'Чтобы подтвердить адрес, откройте ссылку:\n\n' + url);
+      },
+    },
+    session: {
+      expiresIn: 7 * 24 * 60 * 60,
+      updateAge: 24 * 60 * 60,
+      freshAge: 24 * 60 * 60,
+      cookieCache: { enabled: false },
+      deferSessionRefresh: true,
+    },
+    rateLimit: { enabled: true },
+    logger: {
+      level: 'error',
+      log() {
+        console.error('[auth] Ошибка Better Auth.');
+      },
+    },
+    plugins: [nextCookies()],
+  });
+}
+
+let auth: ReturnType<typeof createAuth> | undefined;
+
+export function getAuth() {
+  return (auth ??= createAuth());
+}
+
+export async function getAuthSession() {
+  const requestHeaders = await headers();
+  return getAuth().api.getSession({ headers: requestHeaders });
+}
