@@ -1,0 +1,63 @@
+.privateShell {
+  min-height: 100svh;
+  background: var(--canvas);
+  display: flex;
+  flex-direction: column;
+}
+
+.privateShell > header {
+  flex: none;
+}
+
+.content {
+  width: min(100%, 752px);
+  position: relative;
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  margin: -20px auto 0;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  padding: 18px 16px 24px;
+  background: var(--canvas);
+}
+
+.tabs {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  width: 100%;
+  justify-content: center;
+  gap: min(8vw, 52px);
+  border-top: 1px solid var(--divider);
+  padding: 5px 16px max(5px, env(safe-area-inset-bottom));
+  background: var(--surface);
+}
+
+.tab {
+  display: grid;
+  width: min(96px, 26vw);
+  min-height: 52px;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 620;
+}
+
+.tab:hover,
+.tab[aria-current] {
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+@media (min-width: 640px) {
+  .content {
+    margin-top: -26px;
+    padding-top: 22px;
+    background: transparent;
+  }
+}

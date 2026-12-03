@@ -13,9 +13,10 @@ import {
   signInSchema,
   signUpSchema,
   type AuthErrorDto,
-} from '@/features/auth';
+} from '@/entities/session';
+import { Field, Submit } from '@/shared/ui/form-field';
 
-import styles from './auth.module.css';
+import styles from './auth-form.module.css';
 
 type FieldName = 'name' | 'email' | 'password' | 'currentPassword' | 'newPassword';
 type FormMode = 'register' | 'login' | 'forgot' | 'resend' | 'reset' | 'change';
@@ -62,11 +63,19 @@ const forms: Record<FormMode, {
   },
 };
 
-export function AuthForm({ mode, token, onSuccess }: {
+function fieldError(name: FieldName) {
+  if (name === 'email') return 'Укажите корректный адрес.';
+  if (name === 'name') return 'Введите имя.';
+  return 'Проверьте длину пароля.';
+}
+
+type AuthFormProps = {
   mode: FormMode;
   token?: string;
   onSuccess?: () => void;
-}) {
+};
+
+export function AuthForm({ mode, token, onSuccess }: AuthFormProps) {
   const config = forms[mode];
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -107,33 +116,21 @@ export function AuthForm({ mode, token, onSuccess }: {
       {config.fields.map((name) => {
         const field = fields[name];
         const Icon = field.icon;
-        const id = mode + '-' + name;
-        const invalid = Boolean(errors[name]);
         return (
-          <div key={name} className={styles.field}>
-            <label htmlFor={id}>{field.label}</label>
-            <span className={styles.fieldBox}>
-              <Icon size={18} aria-hidden="true" />
+          <Field key={name} label={field.label} error={errors[name] ? fieldError(name) : undefined} icon={<Icon size={18} />}>
+            {(props) => (
               <input
-                id={id}
+                {...props}
+                {...register(name)}
                 type={field.type}
                 autoComplete={mode === 'register' && name === 'password' ? 'new-password' : field.autoComplete}
                 required
-                aria-invalid={invalid}
-                aria-describedby={invalid ? id + '-error' : undefined}
-                {...register(name)}
               />
-            </span>
-            {invalid && (
-              <span className={styles.fieldError} id={id + '-error'}>
-                {name === 'email' ? 'Укажите корректный адрес.' :
-                  name === 'name' ? 'Введите имя.' : 'Проверьте длину пароля.'}
-              </span>
             )}
-          </div>
+          </Field>
         );
       })}
-      <button className={styles.action} disabled={isSubmitting} type="submit">{config.submit}</button>
+      <Submit saving={isSubmitting} savingLabel="Отправка…">{config.submit}</Submit>
       {notice && <p className={styles.notice} role="status"><CircleCheck size={18} aria-hidden="true" />{notice}</p>}
       {error && <p className={styles.error} role="alert"><CircleAlert size={18} aria-hidden="true" />{error}</p>}
     </form>

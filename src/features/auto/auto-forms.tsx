@@ -3,61 +3,20 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CarFront, Gauge, Hash, Plus, Wallet } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useId, useState, type ComponentProps, type ReactNode } from 'react';
-import { Controller, useForm, useWatch, type FieldValues, type Path, type UseFormSetError } from 'react-hook-form';
+import { useState, type ChangeEvent, type ComponentProps, type ReactNode } from 'react';
+import { Controller, useForm, useWatch, type FieldErrors } from 'react-hook-form';
 import type { z } from 'zod';
 
 import {
   autoIdSchema, createAutoSchema, finishOwnershipSchema, formatPriceInput,
-  type AutoInput, type CatalogItem, type CatalogModel,
+  type AutoInput, type CatalogItem, type CatalogModel, type OwnedAuto,
 } from '@/entities/auto';
-import type { OwnedAuto } from '@/server/garage/autos';
+import { applyRequestError } from '@/shared/lib/form-errors';
 import { RequestError, sendJson } from '@/shared/lib/json-request';
 import { DatePicker } from '@/shared/ui/date-picker';
+import { Field, Submit } from '@/shared/ui/form-field';
 
-import styles from './garage.module.css';
-
-export function Field({ label, error, icon, children }: {
-  label: string;
-  error?: string;
-  icon?: ReactNode;
-  children: (props: { id: string; 'aria-invalid': boolean; 'aria-describedby'?: string }) => ReactNode;
-}) {
-  const id = useId();
-  return (
-    <div className={styles.field}>
-      <label htmlFor={id}>{label}</label>
-      <div className={styles.control}>
-        {icon && <span className={styles.controlIcon} aria-hidden="true">{icon}</span>}
-        {children({ id, 'aria-invalid': Boolean(error), 'aria-describedby': error ? id + '-error' : undefined })}
-      </div>
-      {error && <span id={id + '-error'} className={styles.error}>{error}</span>}
-    </div>
-  );
-}
-
-export function Submit({ saving, disabled, children }: { saving: boolean; disabled?: boolean; children: ReactNode }) {
-  return (
-    <button className={styles.primary} type="submit" disabled={saving || disabled} aria-busy={saving || undefined}>
-      {saving ? 'Сохранение…' : children}
-    </button>
-  );
-}
-
-export function applyRequestError<T extends FieldValues>(
-  error: unknown, fields: readonly Path<T>[], setError: UseFormSetError<T>,
-) {
-  if (error instanceof RequestError) {
-    let first = true;
-    for (const field of fields) {
-      const message = error.fieldErrors?.[field]?.[0];
-      if (!message) continue;
-      setError(field, { type: error.code ?? 'server', message }, { shouldFocus: first });
-      first = false;
-    }
-  }
-  return error instanceof RequestError ? error.message : 'Не удалось сохранить данные. Попробуйте ещё раз.';
-}
+import styles from './auto-forms.module.css';
 
 const blank: AutoInput = {
   vin: '', brandId: '', modelId: '', generation: '', productionYear: '', engineCode: '', engineVolume: '',
@@ -73,13 +32,15 @@ const detailFields = [
   ['bodyType', 'Кузов'], ['color', 'Цвет'],
 ] as const;
 
-export function AutoForms({ item, brands, models, today, supportEmail }: {
+type AutoFormsProps = {
   item?: OwnedAuto;
   brands: CatalogItem[];
   models: CatalogModel[];
   today: string;
   supportEmail?: string;
-}) {
+};
+
+export function AutoForms({ item, brands, models, today, supportEmail }: AutoFormsProps) {
   const router = useRouter();
   const [unavailable, setUnavailable] = useState(false);
   const [showCharacteristics, setShowCharacteristics] = useState(Boolean(item));
@@ -115,7 +76,7 @@ export function AutoForms({ item, brands, models, today, supportEmail }: {
     );
   }
 
-  const submitAuto = (stay: boolean) => handleSubmit(async (values) => {
+  async function saveAuto(values: AutoInput, stay: boolean) {
     if (finishing) return;
     const payload = item
       ? Object.fromEntries(autoFields
@@ -133,7 +94,8 @@ export function AutoForms({ item, brands, models, today, supportEmail }: {
         return;
       }
       if (item) {
-        window.location.replace('/garage/' + item.id);
+        router.replace('/garage/' + item.id);
+        router.refresh();
         return;
       }
       const id = autoIdSchema.parse(response && typeof response === 'object' && 'id' in response ? response.id : null);
@@ -143,9 +105,18 @@ export function AutoForms({ item, brands, models, today, supportEmail }: {
       setUnavailable(error instanceof RequestError && error.code === 'VIN_UNAVAILABLE');
       setError('root', { message: applyRequestError<AutoInput>(error, autoFields, setError) });
     }
-  }, (invalid) => {
+  }
+
+  function handleInvalid(invalid: FieldErrors<AutoInput>) {
     if (detailFields.some(([key]) => invalid[key])) setShowCharacteristics(true);
-  });
+  }
+
+  const submitAuto = (stay: boolean) => handleSubmit((values) => saveAuto(values, stay), handleInvalid);
+
+  function handleBrandChange(event: ChangeEvent<HTMLSelectElement>) {
+    void brandProps.onChange(event);
+    setValue('modelId', '', { shouldDirty: true });
+  }
 
   return <>
     <form noValidate onSubmit={submitAuto(false)}>
@@ -159,10 +130,7 @@ export function AutoForms({ item, brands, models, today, supportEmail }: {
             {item && <input type="hidden" {...register('vin')} />}
             <div className={styles.grid}>
               <Field label="Марка" error={errors.brandId?.message} icon={<CarFront size={18} />}>
-                {(props) => <select {...props} {...brandProps} required onChange={(event) => {
-                  void brandProps.onChange(event);
-                  setValue('modelId', '', { shouldDirty: true });
-                }}>
+                {(props) => <select {...props} {...brandProps} required onChange={handleBrandChange}>
                   <option value="">Выберите марку</option>
                   {brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}
                 </select>}
@@ -205,7 +173,7 @@ export function AutoForms({ item, brands, models, today, supportEmail }: {
             {errors.root.message}
             {unavailable && supportEmail && <> <a href={'mailto:' + supportEmail}>Написать в поддержку</a></>}
           </p>}
-          <Submit saving={isSubmitting} disabled={Boolean(item) && !isDirty}>
+          <Submit saving={isSubmitting} disabled={Boolean(item) && !isDirty} className={styles.submit}>
             {item ? 'Сохранить изменения' : <><Plus size={19} /> Добавить автомобиль</>}
           </Submit>
         </div>
@@ -231,9 +199,7 @@ export function AutoForms({ item, brands, models, today, supportEmail }: {
 
 type FinishInput = z.input<typeof finishOwnershipSchema>;
 
-function FinishForm({
-  item, today, startedAt, finishing, savingAuto, autoChanges, saveNotice, onSaveAuto, onDiscardAuto, onFinishingChange,
-}: {
+type FinishFormProps = {
   item: OwnedAuto;
   today: string;
   startedAt: string;
@@ -244,7 +210,11 @@ function FinishForm({
   onSaveAuto: () => void;
   onDiscardAuto: () => void;
   onFinishingChange: (value: boolean) => void;
-}) {
+};
+
+function FinishForm({
+  item, today, startedAt, finishing, savingAuto, autoChanges, saveNotice, onSaveAuto, onDiscardAuto, onFinishingChange,
+}: FinishFormProps) {
   const router = useRouter();
   const { register, control, getValues, setValue, clearErrors, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({
     defaultValues: { endedAt: today, saleMileage: '', salePrice: '', confirmedSaleMileage: null },
@@ -252,19 +222,31 @@ function FinishForm({
   });
   const mileage = register('saleMileage');
   const needsConfirmation = errors.saleMileage?.type === 'LOWER_MILEAGE_CONFIRMATION_REQUIRED';
+
+  async function submitFinish(values: FinishInput) {
+    if (autoChanges || savingAuto || finishing) return;
+    onFinishingChange(true);
+    try {
+      await sendJson('/api/autos/' + item.id + '/ownerships/' + item.ownershipId + '/finish', 'POST', values);
+      router.replace('/garage/' + item.id + '?ownershipId=' + item.ownershipId);
+      router.refresh();
+    } catch (error) {
+      setError('root', { message: applyRequestError<FinishInput>(error, ['endedAt', 'saleMileage', 'salePrice'], setError) });
+      onFinishingChange(false);
+    }
+  }
+
+  function handleMileageChange(event: ChangeEvent<HTMLInputElement>) {
+    setValue('confirmedSaleMileage', null);
+    if (needsConfirmation) {
+      clearErrors('saleMileage');
+      clearErrors('root');
+    }
+    void mileage.onChange(event);
+  }
+
   return (
-    <form noValidate onSubmit={handleSubmit(async (values) => {
-      if (autoChanges || savingAuto || finishing) return;
-      onFinishingChange(true);
-      try {
-        await sendJson('/api/autos/' + item.id + '/ownerships/' + item.ownershipId + '/finish', 'POST', values);
-        router.replace('/garage/' + item.id + '?ownershipId=' + item.ownershipId);
-        router.refresh();
-      } catch (error) {
-        setError('root', { message: applyRequestError<FinishInput>(error, ['endedAt', 'saleMileage', 'salePrice'], setError) });
-        onFinishingChange(false);
-      }
-    })}>
+    <form noValidate onSubmit={handleSubmit(submitFinish)}>
       <fieldset className={styles.formFields} disabled={savingAuto || finishing || isSubmitting}>
         <div className={styles.panel}>
           <h2>Завершить владение</h2>
@@ -276,14 +258,7 @@ function FinishForm({
               } />}
             </Field>
             <Field label="Пробег на дату завершения, км" error={errors.saleMileage?.message} icon={<Gauge size={18} />}>
-              {(props) => <input {...props} {...mileage} inputMode="numeric" onChange={(event) => {
-                setValue('confirmedSaleMileage', null);
-                if (needsConfirmation) {
-                  clearErrors('saleMileage');
-                  clearErrors('root');
-                }
-                void mileage.onChange(event);
-              }} />}
+              {(props) => <input {...props} {...mileage} inputMode="numeric" onChange={handleMileageChange} />}
             </Field>
             <Field label="Цена продажи, ₽" error={errors.salePrice?.message} icon={<Wallet size={18} />}>
               {(props) => <input {...props} {...register('salePrice')} inputMode="decimal" />}
@@ -305,31 +280,10 @@ function FinishForm({
             </div>
           </> : <>
             {saveNotice && <p className={styles.success} role="status">{saveNotice}</p>}
-            <Submit saving={finishing || isSubmitting}>Подтвердить завершение</Submit>
+            <Submit saving={finishing || isSubmitting} className={styles.submit}>Подтвердить завершение</Submit>
           </>}
         </div>
       </fieldset>
     </form>
   );
-}
-
-export function PrimaryButton({ id }: { id: string }) {
-  const router = useRouter();
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  return <>
-    <button className={styles.secondary} disabled={saving} onClick={async () => {
-      setSaving(true);
-      setError('');
-      try {
-        await sendJson('/api/autos/' + id + '/primary', 'PUT');
-        router.refresh();
-      } catch (error) {
-        setError(error instanceof RequestError ? error.message : 'Не удалось выбрать основной автомобиль.');
-      } finally {
-        setSaving(false);
-      }
-    }}>{saving ? 'Сохранение…' : 'Сделать основным'}</button>
-    {error && <p className={styles.notice} role="alert">{error}</p>}
-  </>;
 }

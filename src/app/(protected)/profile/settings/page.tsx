@@ -1,1 +1,1 @@
-export { AccountScreen as default } from '@/views/auth';
+export { AccountScreen as default } from '@/views/profile';

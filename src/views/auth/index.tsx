@@ -2,9 +2,9 @@ import { ArrowRight, ChevronRight, CircleAlert, CircleCheck } from 'lucide-react
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
+import { AuthForm } from '@/features/auth';
 import { ScreenHeader } from '@/shared/ui/screen-header';
 
-import { AuthForm } from './form';
 import styles from './auth.module.css';
 
 function AuthScreen({ title, backHref, children }: {
@@ -119,6 +119,3 @@ export function ResetPasswordScreen({ token }: { token?: string }) {
     </AuthScreen>
   );
 }
-
-export { AccountScreen, ProtectedShell } from './protected';
-export { SignOut } from './session-controls';

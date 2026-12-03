@@ -2,18 +2,20 @@ import { ChevronRight, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import type { getProfile } from '@/server/garage/profile';
+import type { ProfileDto } from '@/entities/profile';
+import { ProfileNameForm } from '@/features/profile';
 
-import { CatalogManager, ProfileNameForm } from './account-forms';
-import styles from './garage.module.css';
+import styles from './profile.module.css';
 
-export { CatalogManager };
+export { AccountScreen } from './account-screen';
 
-export function ProfileScreen({ profile, admin, signOut }: {
-  profile: Awaited<ReturnType<typeof getProfile>>;
+type ProfileScreenProps = {
+  profile: ProfileDto;
   admin: boolean;
   signOut: ReactNode;
-}) {
+};
+
+export function ProfileScreen({ profile, admin, signOut }: ProfileScreenProps) {
   const registeredAt = new Intl.DateTimeFormat('ru-RU', {
     dateStyle: 'medium', timeZone: 'Europe/Moscow',
   }).format(new Date(profile.createdAt));

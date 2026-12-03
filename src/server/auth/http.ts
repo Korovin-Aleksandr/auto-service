@@ -9,7 +9,7 @@ import {
   resetPasswordSchema,
   signInSchema,
   signUpSchema,
-} from '@/features/auth';
+} from '@/entities/session';
 
 import { authBasePath, getAuth, getAuthOrigin, resetPasswordCallback, verifyEmailCallback } from './index';
 import { adaptAuthResponse, authError, authRedirect } from './responses';

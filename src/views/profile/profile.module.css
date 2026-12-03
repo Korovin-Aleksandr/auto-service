@@ -1,0 +1,123 @@
+.page,
+.panel {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+}
+
+.panel h2 {
+  font-size: 1.15rem;
+}
+
+.panel,
+.row {
+  padding: 1rem;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.row,
+.profileHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.row svg {
+  flex-shrink: 0;
+}
+
+.row:hover {
+  background: var(--primary-soft);
+}
+
+.profileHeading {
+  justify-content: flex-start;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  flex-shrink: 0;
+  color: var(--primary-ink);
+  background: var(--primary-soft);
+  border-radius: 50%;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.specs {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.specs > div {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--divider);
+  padding: 0.35rem 0;
+  overflow-wrap: anywhere;
+}
+
+.specs dt {
+  color: var(--muted);
+}
+
+.specs dd {
+  min-width: 0;
+  text-align: right;
+  font-weight: 650;
+}
+
+.section {
+  display: grid;
+  min-width: 0;
+  gap: 18px;
+  border-radius: var(--radius-card);
+  padding: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.section h2 {
+  font-size: 18px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+}
+
+.section p {
+  overflow-wrap: anywhere;
+}
+
+.sectionTitle {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.tileIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-control);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+@media (min-width: 640px) {
+  .section {
+    padding: 24px;
+  }
+}

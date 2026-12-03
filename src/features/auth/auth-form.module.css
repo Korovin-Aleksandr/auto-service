@@ -1,0 +1,30 @@
+.form {
+  display: grid;
+  gap: 15px;
+}
+
+.notice,
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: var(--radius-control);
+  font-size: 14px;
+}
+
+.notice {
+  background: var(--positive-surface);
+  color: var(--positive-ink);
+}
+
+.error {
+  background: var(--negative-surface);
+  color: var(--negative-ink);
+}
+
+.notice svg,
+.error svg {
+  flex: none;
+  margin-top: 1px;
+}

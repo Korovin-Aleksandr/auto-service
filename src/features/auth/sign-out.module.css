@@ -1,0 +1,39 @@
+.signOut {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.signOutButton {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 48px;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--negative-ink);
+  font-weight: 650;
+  text-align: start;
+  cursor: pointer;
+}
+
+.signOutButton:hover:not(:disabled) {
+  background: var(--negative-surface);
+}
+
+.signOutButton:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.error {
+  background: var(--negative-surface);
+  color: var(--negative-ink);
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: var(--radius-control);
+  font-size: 14px;
+}

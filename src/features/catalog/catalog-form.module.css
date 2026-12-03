@@ -1,0 +1,31 @@
+.catalogForm {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.notice,
+.success {
+  padding: 0.7rem 0.8rem;
+  border-radius: var(--radius-control);
+}
+
+.notice {
+  color: var(--negative-ink);
+  background: var(--negative-surface);
+}
+
+.success {
+  color: var(--positive-ink);
+  background: var(--positive-surface);
+}
+
+@media (min-width: 41rem) {
+  .catalogForm {
+    grid-template-columns: 1fr auto;
+    align-items: end;
+  }
+
+  .catalogForm :is(.notice, .success) {
+    grid-column: 1 / -1;
+  }
+}

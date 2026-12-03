@@ -71,6 +71,38 @@ export type FinishOwnership = z.output<typeof finishOwnershipSchema>;
 export type CatalogItem = { id: string; name: string };
 export type CatalogModel = CatalogItem & { brandId: string };
 
+export type OwnedAuto = {
+  id: string;
+  vin: string;
+  brandId: string;
+  brand: string;
+  modelId: string;
+  model: string;
+  generation: string | null;
+  productionYear: number | null;
+  engineCode: string | null;
+  engineVolume: string | null;
+  horsepower: number | null;
+  fuelType: string | null;
+  transmission: string | null;
+  driveType: string | null;
+  bodyType: string | null;
+  color: string | null;
+  ownershipId: string;
+  startedAt: string;
+  endedAt: string | null;
+  status: 'active' | 'ended';
+  source: 'user_declared';
+  verificationStatus: 'unverified';
+  nickname: string | null;
+  description: string | null;
+  purchaseMileage: number | null;
+  saleMileage: number | null;
+  purchasePrice: number | null;
+  salePrice: number | null;
+  isPrimary: boolean;
+};
+
 export const catalogNameSchema = z.string().trim().min(1, 'Введите название.').max(80)
   .refine((name) => /[\p{L}\p{N}]/u.test(name), 'Название должно содержать букву или цифру.');
 
