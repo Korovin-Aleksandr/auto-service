@@ -61,8 +61,6 @@ export async function listOwnerships(userId: string, autoId: string) {
   return periods;
 }
 
-export type OwnedAuto = Awaited<ReturnType<typeof listAutos>>[number];
-
 type Transaction = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
 
 export function garageToday() {

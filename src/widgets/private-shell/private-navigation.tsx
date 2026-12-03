@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 
 import { ScreenHeader } from '@/shared/ui/screen-header';
 
-import styles from './auth.module.css';
+import styles from './private-shell.module.css';
 
 const tabs = [
   { href: '/garage', label: 'Гараж', title: 'Мой гараж', icon: CarFront },

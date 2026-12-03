@@ -3,7 +3,7 @@ import 'server-only';
 import { and, eq, gt } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { sessionIdSchema, type AuthSessionListDto } from '@/features/auth';
+import { sessionIdSchema, type AuthSessionListDto } from '@/entities/session';
 import { getDb } from '@/server/db';
 import { session } from '@/server/db/schema';
 

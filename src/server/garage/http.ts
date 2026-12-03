@@ -6,7 +6,7 @@ import { z } from 'zod';
 import {
   autoIdSchema, createAutoSchema, createCatalogSchema, editAutoSchema, editCatalogSchema, finishOwnershipSchema,
 } from '@/entities/auto';
-import { editProfileSchema } from '@/features/profile';
+import { editProfileSchema } from '@/entities/profile';
 import { getAuth, getAuthOrigin } from '@/server/auth';
 import { adaptAuthResponse, authJson } from '@/server/auth/responses';
 

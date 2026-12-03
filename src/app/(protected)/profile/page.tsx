@@ -2,9 +2,9 @@ import { Suspense } from 'react';
 
 import { garageActor } from '@/server/garage/access';
 import { getProfile } from '@/server/garage/profile';
+import { SignOut } from '@/features/auth';
 import { PageLoader } from '@/shared/ui/page-loader';
-import { SignOut } from '@/views/auth';
-import { ProfileScreen } from '@/views/garage';
+import { ProfileScreen } from '@/views/profile';
 
 async function ProfileContent() {
   const actor = await garageActor();

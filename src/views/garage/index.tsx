@@ -1,10 +1,9 @@
 import { CalendarDays, CarFront, ChevronLeft, ChevronRight, Gauge, Plus, Trophy } from 'lucide-react';
 import Link from 'next/link';
 
-import type { CatalogItem, CatalogModel } from '@/entities/auto';
-import type { OwnedAuto } from '@/server/garage/autos';
+import type { CatalogItem, CatalogModel, OwnedAuto } from '@/entities/auto';
+import { AutoForms, PrimaryButton } from '@/features/auto';
 
-import { AutoForms, PrimaryButton } from './forms';
 import styles from './garage.module.css';
 
 const number = new Intl.NumberFormat('ru-RU');
@@ -94,7 +93,12 @@ function BackLink({ href, children }: { href: string; children: string }) {
   return <Link className={styles.back} href={href}><ChevronLeft size={18} aria-hidden="true" />{children}</Link>;
 }
 
-export function AutoScreen({ item, periods }: { item: OwnedAuto; periods: OwnedAuto[] }) {
+type AutoScreenProps = {
+  item: OwnedAuto;
+  periods: OwnedAuto[];
+};
+
+export function AutoScreen({ item, periods }: AutoScreenProps) {
   const specs = [
     ['Марка и модель', title(item)], ['Поколение', item.generation], ['Год выпуска', item.productionYear],
     ['Код двигателя', item.engineCode], ['Объём двигателя', item.engineVolume ? item.engineVolume + ' л' : null],
@@ -119,7 +123,7 @@ export function AutoScreen({ item, periods }: { item: OwnedAuto; periods: OwnedA
       </div></div>
     </div>
     <section className={styles.panel}>
-      <h2 className={styles.achievements}><Trophy size={21} aria-hidden="true" />Мои очивки</h2>
+      <h2 className={styles.achievements}><Trophy size={21} aria-hidden="true" />Мои ачивки</h2>
       <p className={styles.muted}>Достижения пока недоступны.</p>
     </section>
     <section className={styles.panel}>
@@ -149,13 +153,15 @@ export function AutoScreen({ item, periods }: { item: OwnedAuto; periods: OwnedA
   </div>;
 }
 
-export function AutoEditor({ item, brands, models, today, supportEmail }: {
+type AutoEditorProps = {
   item?: OwnedAuto;
   brands: CatalogItem[];
   models: CatalogModel[];
   today: string;
   supportEmail?: string;
-}) {
+};
+
+export function AutoEditor({ item, brands, models, today, supportEmail }: AutoEditorProps) {
   return <div className={styles.page}>
     <BackLink href={item ? ownershipLink(item) : '/garage'}>{item ? 'К автомобилю' : 'Мой гараж'}</BackLink>
     <h1>{item ? 'Настройки автомобиля' : 'Добавить автомобиль'}</h1>
@@ -169,5 +175,3 @@ export function GarageNotFound() {
     <BackLink href="/garage">Мой гараж</BackLink>
   </section>;
 }
-
-export { CatalogManager, ProfileScreen } from './account';

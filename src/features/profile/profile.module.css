@@ -1,0 +1,119 @@
+.form {
+  display: grid;
+  gap: 1rem;
+}
+
+.notice,
+.success {
+  padding: 0.7rem 0.8rem;
+  border-radius: var(--radius-control);
+}
+
+.notice {
+  color: var(--negative-ink);
+  background: var(--negative-surface);
+}
+
+.success {
+  color: var(--positive-ink);
+  background: var(--positive-surface);
+}
+
+.error {
+  background: var(--negative-surface);
+  color: var(--negative-ink);
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: var(--radius-control);
+  font-size: 14px;
+}
+
+.rowLink {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--primary-ink);
+  font-size: 14px;
+  font-weight: 640;
+}
+
+.rowLink svg {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.rowLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tileIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-control);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.sessions {
+  display: grid;
+  list-style: none;
+}
+
+.sessionRow {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 12px;
+  padding-block: 12px;
+}
+
+.sessionRow + .sessionRow {
+  border-top: 1px solid var(--divider);
+}
+
+.sessionRow p {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.sessionInfo {
+  min-width: 0;
+}
+
+.sessionInfo button {
+  margin-top: 9px;
+}
+
+.secondaryAction {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  width: fit-content;
+  border: 0;
+  border-radius: var(--radius-control);
+  padding: 8px 12px;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-size: 14px;
+  font-weight: 670;
+  cursor: pointer;
+}
+
+.secondaryAction:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+@media (min-width: 41rem) {
+  .submit {
+    justify-self: start;
+  }
+}

@@ -1,5 +1,4 @@
-.screen,
-.privateShell {
+.screen {
   min-height: 100svh;
   background: var(--canvas);
 }
@@ -15,8 +14,7 @@
   background: var(--canvas);
 }
 
-.card,
-.section {
+.card {
   display: grid;
   min-width: 0;
   gap: 18px;
@@ -26,69 +24,19 @@
   box-shadow: var(--shadow-card);
 }
 
-.card h2,
-.section h2 {
+.card h2 {
   font-size: 18px;
   font-weight: 720;
-  letter-spacing: -.02em;
+  letter-spacing: -0.02em;
 }
 
-.card p,
-.section p {
+.card p {
   overflow-wrap: anywhere;
 }
 
 .intro {
   color: var(--muted);
   font-size: 14px;
-}
-
-.form {
-  display: grid;
-  gap: 15px;
-}
-
-.field {
-  display: grid;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 650;
-}
-
-.fieldBox {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.fieldBox svg {
-  position: absolute;
-  inset-inline-start: 12px;
-  color: var(--muted);
-  pointer-events: none;
-}
-
-.field input {
-  width: 100%;
-  min-width: 0;
-  min-height: 46px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  padding: 8px 12px 8px 42px;
-  background: var(--surface-subtle);
-  color: var(--ink);
-  font-size: 16px;
-  font-weight: 500;
-}
-
-.field input[aria-invalid='true'] {
-  border-color: var(--negative-ink);
-}
-
-.fieldError {
-  color: var(--negative-ink);
-  font-size: 13px;
-  font-weight: 500;
 }
 
 .action {
@@ -112,26 +60,9 @@
   background: var(--primary-hover);
 }
 
-.action:disabled,
-.secondaryAction:disabled,
-.signOutButton:disabled {
-  opacity: .6;
+.action:disabled {
+  opacity: 0.6;
   cursor: wait;
-}
-
-.secondaryAction {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  width: fit-content;
-  border: 0;
-  border-radius: var(--radius-control);
-  padding: 8px 12px;
-  background: var(--primary-soft);
-  color: var(--primary-ink);
-  font-size: 14px;
-  font-weight: 670;
-  cursor: pointer;
 }
 
 .links {
@@ -193,148 +124,14 @@
   margin-top: 1px;
 }
 
-.privateShell {
-  display: flex;
-  flex-direction: column;
-}
-
-.privateShell > header {
-  flex: none;
-}
-
-.content {
-  width: min(100%, 752px);
-  position: relative;
-  flex: 1;
-  display: grid;
-  align-content: start;
-  gap: 14px;
-  margin: -20px auto 0;
-  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-  padding: 18px 16px 24px;
-  background: var(--canvas);
-}
-
-.sectionTitle,
-.sessionRow {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.tileIcon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: var(--radius-control);
-  background: var(--primary-soft);
-  color: var(--primary-ink);
-}
-
-.sectionTitle {
-  align-items: center;
-}
-
-.sessionRow p {
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.sessions {
-  display: grid;
-  list-style: none;
-}
-
-.sessionRow {
-  padding-block: 12px;
-}
-
-.sessionRow + .sessionRow {
-  border-top: 1px solid var(--divider);
-}
-
-.sessionInfo {
-  min-width: 0;
-}
-
-.sessionInfo button {
-  margin-top: 9px;
-}
-
-.signOut {
-  display: grid;
-  gap: 0.6rem;
-}
-
-.signOutButton {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  min-height: 48px;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  color: var(--negative-ink);
-  font-weight: 650;
-  text-align: start;
-  cursor: pointer;
-}
-
-.signOutButton:hover:not(:disabled) {
-  background: var(--negative-surface);
-}
-
-.tabs {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  display: flex;
-  width: 100%;
-  justify-content: center;
-  gap: min(8vw, 52px);
-  border-top: 1px solid var(--divider);
-  padding: 5px 16px max(5px, env(safe-area-inset-bottom));
-  background: var(--surface);
-}
-
-.tab {
-  display: grid;
-  width: min(96px, 26vw);
-  min-height: 52px;
-  justify-items: center;
-  align-content: center;
-  gap: 2px;
-  border-radius: var(--radius-control);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 620;
-}
-
-.tab:hover,
-.tab[aria-current] {
-  background: var(--primary-soft);
-  color: var(--primary-ink);
-}
-
 @media (min-width: 640px) {
-  .sheet,
-  .content {
+  .sheet {
     margin-top: -26px;
     padding-top: 22px;
-  }
-
-  .sheet,
-  .content {
     background: transparent;
   }
 
-  .card,
-  .section {
+  .card {
     padding: 24px;
   }
 }

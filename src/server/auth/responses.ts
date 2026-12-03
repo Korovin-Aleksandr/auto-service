@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { AuthErrorDto, AuthSuccessDto } from '@/features/auth';
+import type { AuthErrorDto, AuthSuccessDto } from '@/entities/session';
 
 const noStore = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
 

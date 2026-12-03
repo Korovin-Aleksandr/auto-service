@@ -1,15 +1,9 @@
 .page,
-.form,
 .archive,
 .panel {
   display: grid;
   min-width: 0;
   gap: 1rem;
-}
-
-.formFields {
-  min-inline-size: 0;
-  border: 0;
 }
 
 .page > h1,
@@ -24,10 +18,6 @@
   font-size: 1.15rem;
 }
 
-.panel h3 {
-  font-size: 1rem;
-}
-
 .heading {
   display: flex;
   justify-content: flex-end;
@@ -40,16 +30,14 @@
 .panel,
 .empty,
 .card,
-.metric,
-.row {
+.metric {
   border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
 
 .panel,
-.empty,
-.row {
+.empty {
   padding: 1rem;
 }
 
@@ -70,14 +58,10 @@
   color: var(--muted);
 }
 
-.cards,
-.grid {
+.cards {
   display: grid;
   gap: 0.85rem;
   min-width: 0;
-}
-
-.cards {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));
 }
 
@@ -182,9 +166,7 @@ a.card[data-archived]:hover .cardTitle {
   overflow-wrap: anywhere;
 }
 
-.cardTitle,
-.row,
-.profileHeading {
+.cardTitle {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -193,7 +175,6 @@ a.card[data-archived]:hover .cardTitle {
 }
 
 .cardTitle svg,
-.row svg,
 .primary svg,
 .back svg {
   flex-shrink: 0;
@@ -274,23 +255,8 @@ a.card[data-archived]:hover .cardTitle {
   color: var(--primary-ink);
 }
 
-.secondary:hover,
-.row:hover {
+.secondary:hover {
   background: var(--primary-soft);
-}
-
-.primary:disabled,
-.secondary:disabled {
-  opacity: 0.72;
-}
-
-.primary:disabled {
-  cursor: default;
-}
-
-.primary[aria-busy='true'],
-.secondary:disabled {
-  cursor: wait;
 }
 
 .back {
@@ -336,8 +302,7 @@ a.card[data-archived]:hover .cardTitle {
   list-style: none;
 }
 
-.periods a,
-.notice a {
+.periods a {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
@@ -351,154 +316,8 @@ a.card[data-archived]:hover .cardTitle {
   overflow-wrap: anywhere;
 }
 
-.field {
-  display: grid;
-  min-width: 0;
-  gap: 0.35rem;
-  align-content: start;
-}
-
-.field label,
-.details summary {
-  font-weight: 650;
-}
-
-.control {
-  position: relative;
-  min-width: 0;
-}
-
-.control > :is(input, select, textarea) {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  min-height: 46px;
-  padding: 0.6rem 0.7rem;
-  color: var(--ink);
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  font: inherit;
-}
-
-.control > select {
-  appearance: none;
-  padding-inline-end: 2.4rem;
-  cursor: pointer;
-}
-
-.control:has(> select)::after {
-  content: '';
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline-end: 1.05rem;
-  width: 0.48rem;
-  height: 0.48rem;
-  border: solid var(--muted);
-  border-width: 0 2px 2px 0;
-  transform: translateY(-70%) rotate(45deg);
-  pointer-events: none;
-}
-
-.control > :is(input, select, textarea)[aria-invalid='true'] {
-  border-color: var(--negative-ink);
-}
-
-.control > textarea {
-  resize: vertical;
-}
-
-.controlIcon {
-  position: absolute;
-  top: 13px;
-  left: 0.75rem;
-  pointer-events: none;
-  color: var(--muted);
-}
-
-.controlIcon + :is(input, select) {
-  padding-inline-start: 2.35rem;
-}
-
-.details summary {
-  cursor: pointer;
-}
-
-.details > div {
-  margin-top: 0.8rem;
-}
-
-.notice,
-.success {
-  padding: 0.7rem 0.8rem;
-  border-radius: var(--radius-control);
-}
-
-.notice,
-.error {
-  color: var(--negative-ink);
-}
-
-.notice {
-  background: var(--negative-surface);
-}
-
-.error {
-  font-size: 0.86rem;
-}
-
-.success {
-  color: var(--positive-ink);
-  background: var(--positive-surface);
-}
-
-.check {
-  display: flex;
-  gap: 0.55rem;
-  align-items: center;
-  min-height: 44px;
-}
-
-.profileHeading {
-  justify-content: flex-start;
-}
-
-.avatar {
-  display: grid;
-  place-items: center;
-  width: 3rem;
-  height: 3rem;
-  flex-shrink: 0;
-  color: var(--primary-ink);
-  background: var(--primary-soft);
-  border-radius: 50%;
-}
-
-.catalogForm {
-  display: grid;
-  gap: 0.6rem;
-}
-
 @media (min-width: 41rem) {
   .heading > a {
     width: auto;
-  }
-
-  .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .catalogForm {
-    grid-template-columns: 1fr auto;
-    align-items: end;
-  }
-
-  .catalogForm :is(.notice, .success) {
-    grid-column: 1 / -1;
-  }
-
-  .form > .primary,
-  .panel > .primary {
-    justify-self: start;
   }
 }

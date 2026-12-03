@@ -4,7 +4,7 @@ import { Suspense } from 'react';
 import { garageActor } from '@/server/garage/access';
 import { listBrands, listModels } from '@/server/garage/catalog';
 import { PageLoader } from '@/shared/ui/page-loader';
-import { CatalogManager } from '@/views/garage';
+import { CatalogManager } from '@/views/admin';
 
 async function AdminContent() {
   const actor = await garageActor();

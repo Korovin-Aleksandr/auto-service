@@ -35,93 +35,58 @@ flowchart TD
 
 Server Components получают данные напрямую через серверные сервисы, а не вызывают HTTP API собственного приложения. Клиентские формы отправляют данные через fetch в Route Handlers. Серверная логика централизует проверки сессии, прав, валидации, транзакции, построение DTO. Server Actions можно оценить позже; не дублировать логику. Серверные модули не должны попадать в клиентский bundle.
 
-## Предварительная структура репозитория
+## Структура репозитория
+
+Фактическая структура на текущий этап. Слои, их правила импортов и соглашения подробно описаны в `10-layer-structure.md`. Слайсы будущих этапов (journal, fuel, expenses, mileage, analytics, attachments, sharing, reports) добавляются по roadmap — сейчас их нет.
 
 ```text
 src/
   app/
-    (public)/
-    (protected)/
+    (public)/            # login, register, forgot-password, reset-password, verify-email
+    (protected)/         # layout.tsx с guard-сессией; garage, profile, admin
     api/
       auth/[...all]/route.ts
-      autos/
-      profile/
-      admin/
-      vin-search/          # PUBLIC
+      autos/             # autos, [autoId], ownerships (+ finish), primary
+      profile/           # profile, sessions (+ [sessionId])
+      admin/catalog/
+      catalog/           # brands, models
     layout.tsx
   views/
-    garage/
-    auto/
-    journal/
-    fuel/
-    expenses/
-    mileage/
-    analytics/
-    profile/
+    auth/                # публичные auth-экраны
+    garage/              # экраны гаража и автомобиля
+    profile/             # профиль и настройки аккаунта
+    admin/               # справочник марок/моделей
   widgets/
-    header/
-    sidebar/
-    auto-list/
-    journal-feed/
-    fuel-summary/
-    expense-chart/
+    private-shell/       # шапка, нижняя навигация, RefreshSession
   features/
-    auth/
-    create-auto/
-    edit-auto/
-    finish-ownership/
-    create-auto-event/
-    edit-auto-event/
-    add-fuel-record/
-    edit-fuel-record/
-    add-expense/
-    update-mileage/
-    upload-attachment/
+    auth/                # AuthForm, SignOut
+    auto/                # AutoForms, FinishForm, PrimaryButton
+    profile/             # ProfileNameForm, SessionSettings
+    catalog/             # CatalogForm
   entities/
-    user/
-    auto/
-    auto-ownership/
-    auto-event/
-    mileage/
-    expense/
-    fuel/
-    attachment/
+    auto/                # VIN, схемы create/edit/finish, каталог, OwnedAuto
+    profile/             # editProfileSchema, ProfileDto
+    session/             # auth-схемы и Auth-DTO
   shared/
-    ui/
-    api/
-    lib/
-    config/
-    types/
+    ui/                  # form-field, date-picker, screen-header, page-loader
+    lib/                 # json-request, form-errors
   server/
-    auth/
+    auth/                # Better Auth, сессии, ответы, email
+    garage/              # access, autos, catalog, profile, http-handlers
     db/
       index.ts
       schema/
-    users/
-    autos/
-    ownerships/
-    events/
-    mileage/
-    expenses/
-    fuel/
-    attachments/
-    analytics/
-    admin/
-    sharing/              # PUBLIC
-    reports/              # LATER
-  # schemas, DTO и pure utilities размещаются по согласованным слоям
 public/
 drizzle/
 docs/
+design/
 drizzle.config.ts
-Dockerfile
 compose.yml
-.dockerignore
 .env.example
 package.json
 ```
 
-Использовать `views` вместо `pages`, чтобы не конфликтовать с Next.js Pages Router. FSD-слои: app → views → widgets → features → entities → shared. Сущности БД не обязаны иметь собственный frontend-слайс. EventItem, EventCategory, EventRevision могут быть частью auto-event. `server/` отдельный слой доменной и инфраструктурной логики. Не импортировать ORM в клиентские компоненты. Геймификационные директории появятся только после проектирования механики.
+Использовать `views` вместо `pages`, чтобы не конфликтовать с Next.js Pages Router. FSD-слои: app → views → widgets → features → entities → shared. Сущности БД не обязаны иметь собственный frontend-слайс. EventItem, EventCategory, EventRevision могут быть частью auto-event. `server/` отдельный слой доменной и инфраструктурной логики, его импортирует только `app/`; views/widgets/features получают типы из entities, не из `server/`. Не импортировать ORM в клиентские компоненты. Геймификационные директории появятся только после проектирования механики.
 
 ## Серверные модули
 
