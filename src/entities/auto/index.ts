@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+import { calendarDateSchema } from '@/shared/lib/calendar-date';
+import { rubleAmountSchema } from '@/shared/lib/ruble-amount';
+
+export { formatPriceInput } from '@/shared/lib/ruble-amount';
+
 export const autoIdSchema = z.uuid().toLowerCase();
 export const vinSchema = z.string().trim().regex(
   /^[A-HJ-NPR-Za-hj-npr-z0-9]{17}$/, 'Введите 17 латинских букв и цифр без I, O и Q.',
@@ -22,19 +27,6 @@ function decimalField(max: number, scale: number) {
     .transform((value) => value || null);
 }
 
-const price = decimalField(999_999_999.99, 2).transform((value) => {
-  if (value === null) return null;
-  const [rubles, kopecks = ''] = value.split('.');
-  return Number(rubles) * 100 + Number(kopecks.padEnd(2, '0'));
-});
-
-export function formatPriceInput(kopecks: number | null) {
-  return kopecks === null ? '' : (kopecks / 100).toFixed(2);
-}
-
-const calendarDate = z.iso.date({ error: 'Укажите дату.' }).refine(
-  (value) => value >= '0001-01-01', 'Укажите корректную дату.',
-);
 const fields = {
   brandId: z.uuid({ error: 'Выберите марку.' }),
   modelId: z.uuid({ error: 'Выберите модель.' }),
@@ -50,17 +42,20 @@ const fields = {
   color: textField(50),
   nickname: textField(80),
   description: textField(1000),
-  startedAt: calendarDate,
+  startedAt: calendarDateSchema,
   purchaseMileage: wholeNumber(0, 9_999_999),
-  purchasePrice: price,
+  purchasePrice: rubleAmountSchema,
 };
 
 export const createAutoSchema = z.strictObject({ ...fields, vin: vinSchema });
-export const editAutoSchema = z.strictObject(fields).partial();
+export const editAutoSchema = z.strictObject({
+  ...fields,
+  confirmedPurchaseMileage: z.number().int().min(0).max(9_999_999).nullish(),
+}).partial();
 export const finishOwnershipSchema = z.strictObject({
-  endedAt: calendarDate,
+  endedAt: calendarDateSchema,
   saleMileage: wholeNumber(0, 9_999_999),
-  salePrice: price,
+  salePrice: rubleAmountSchema,
   confirmedSaleMileage: z.number().int().min(0).max(9_999_999).nullish(),
 });
 
@@ -68,6 +63,8 @@ export type AutoInput = z.input<typeof createAutoSchema>;
 export type EditAuto = z.output<typeof editAutoSchema>;
 export type CreateAuto = z.output<typeof createAutoSchema>;
 export type FinishOwnership = z.output<typeof finishOwnershipSchema>;
+export type ActiveAutoTarget = { id: string; ownershipId: string };
+
 export type CatalogItem = { id: string; name: string };
 export type CatalogModel = CatalogItem & { brandId: string };
 
@@ -101,6 +98,11 @@ export type OwnedAuto = {
   purchasePrice: number | null;
   salePrice: number | null;
   isPrimary: boolean;
+  currentMileage: {
+    mileage: number;
+    recordedAt: string;
+    source: 'manual' | 'event' | 'purchase' | 'sale';
+  } | null;
 };
 
 export const catalogNameSchema = z.string().trim().min(1, 'Введите название.').max(80)

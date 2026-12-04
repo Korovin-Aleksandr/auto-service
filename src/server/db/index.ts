@@ -26,3 +26,5 @@ let db: ReturnType<typeof createDb> | undefined;
 export function getDb() {
   return (db ??= createDb());
 }
+
+export type Transaction = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];

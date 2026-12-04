@@ -46,6 +46,7 @@ export function AutoForms({ item, brands, models, today, supportEmail }: AutoFor
   const [showCharacteristics, setShowCharacteristics] = useState(Boolean(item));
   const [finishing, setFinishing] = useState(false);
   const [saveNotice, setSaveNotice] = useState('');
+  const [confirmPurchase, setConfirmPurchase] = useState(false);
   const defaultValues: AutoInput = item ? {
     ...blank,
     vin: item.vin,
@@ -61,12 +62,27 @@ export function AutoForms({ item, brands, models, today, supportEmail }: AutoFor
     for (const [key] of detailFields) defaultValues[key] = item[key]?.toString() ?? '';
   }
   const {
-    register, control, setValue, handleSubmit, reset, setError,
+    register, control, setValue, clearErrors, handleSubmit, reset, setError,
     formState: { defaultValues: savedValues, isDirty, errors, isSubmitting },
   } = useForm({ defaultValues, resolver: zodResolver(createAutoSchema, undefined, { raw: true }) });
   const brandId = useWatch({ control, name: 'brandId' });
   const visibleModels = models.filter((model) => model.brandId === brandId);
   const brandProps = register('brandId');
+  const purchaseMileageProps = register('purchaseMileage');
+  const needsPurchaseConfirmation = errors.purchaseMileage?.type === 'HIGHER_MILEAGE_CONFIRMATION_REQUIRED';
+
+  function resetPurchaseConfirmation() {
+    setConfirmPurchase(false);
+    if (needsPurchaseConfirmation) {
+      clearErrors('purchaseMileage');
+      clearErrors('root');
+    }
+  }
+
+  function handlePurchaseMileageChange(event: ChangeEvent<HTMLInputElement>) {
+    resetPurchaseConfirmation();
+    void purchaseMileageProps.onChange(event);
+  }
 
   function field(key: keyof AutoInput, label: string, options?: ComponentProps<'input'>, icon?: ReactNode) {
     return (
@@ -78,16 +94,20 @@ export function AutoForms({ item, brands, models, today, supportEmail }: AutoFor
 
   async function saveAuto(values: AutoInput, stay: boolean) {
     if (finishing) return;
-    const payload = item
+    const payload: Record<string, unknown> = item
       ? Object.fromEntries(autoFields
         .filter((key) => key !== 'vin' && values[key] !== savedValues?.[key])
         .map((key) => [key, values[key]]))
       : values;
+    if (item && confirmPurchase && values.purchaseMileage !== '') {
+      payload.confirmedPurchaseMileage = Number(values.purchaseMileage);
+    }
     if (item && Object.keys(payload).length === 0) return;
     setUnavailable(false);
     setSaveNotice('');
     try {
       const response = await sendJson(item ? '/api/autos/' + item.id : '/api/autos', item ? 'PATCH' : 'POST', payload);
+      setConfirmPurchase(false);
       if (stay) {
         reset(values);
         setSaveNotice('Изменения сохранены.');
@@ -158,13 +178,22 @@ export function AutoForms({ item, brands, models, today, supportEmail }: AutoFor
             <div className={styles.grid}>
               <Field label="Дата приобретения" error={errors.startedAt?.message}>
                 {(props) => <Controller name="startedAt" control={control} render={({ field }) =>
-                  <DatePicker {...props} {...field} label="Дата приобретения" max={today} required />
+                  <DatePicker {...props} {...field} label="Дата приобретения" max={today} required
+                    onChange={(value) => { resetPurchaseConfirmation(); field.onChange(value); }} />
                 } />}
               </Field>
-              {field('purchaseMileage', 'Пробег при покупке, км', { inputMode: 'numeric' }, <Gauge size={18} />)}
+              <Field label="Пробег при покупке, км" error={errors.purchaseMileage?.message} icon={<Gauge size={18} />}>
+                {(props) => <input {...props} {...purchaseMileageProps} inputMode="numeric"
+                  onChange={handlePurchaseMileageChange} />}
+              </Field>
               {field('purchasePrice', 'Цена покупки, ₽', { inputMode: 'decimal' }, <Wallet size={18} />)}
               {field('nickname', 'Личное название')}
             </div>
+            {needsPurchaseConfirmation && <label className={styles.check}>
+              <input type="checkbox" checked={confirmPurchase}
+                onChange={(event) => setConfirmPurchase(event.currentTarget.checked)} />
+              Подтверждаю большее показание одометра
+            </label>}
             <Field label="Описание" error={errors.description?.message}>
               {(props) => <textarea {...props} {...register('description')} maxLength={1000} rows={3} />}
             </Field>

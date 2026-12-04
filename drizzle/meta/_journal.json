@@ -22,6 +22,20 @@
       "when": 1796208908740,
       "tag": "0002_garage_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796303756131,
+      "tag": "0003_journal_mileage",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796306753530,
+      "tag": "0004_event_work_expense",
+      "breakpoints": true
     }
   ]
 }

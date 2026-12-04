@@ -1,10 +1,12 @@
 import 'server-only';
 
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, lte, sql } from 'drizzle-orm';
 
-import type { CreateAuto, EditAuto, FinishOwnership } from '@/entities/auto';
-import { getDb } from '@/server/db';
-import { auto, autoBrand, autoModel, autoOwnership, user } from '@/server/db/schema';
+import type { CreateAuto, EditAuto, FinishOwnership, OwnedAuto } from '@/entities/auto';
+import { getDb, type Transaction } from '@/server/db';
+import { auto, autoBrand, autoModel, autoOwnership, mileageRecord, user } from '@/server/db/schema';
+
+import { assertPurchaseSequence, mileageDescending, syncOwnershipMileage } from '@/server/mileage/store';
 
 import { GarageError, inaccessible } from './access';
 
@@ -41,27 +43,49 @@ const ownedAutoSelection = {
 };
 
 function ownedAutos() {
-  return getDb().select(ownedAutoSelection)
+  const db = getDb();
+  const reading = db.select({
+    mileage: mileageRecord.mileage, source: mileageRecord.source, recordedAt: mileageRecord.recordedAt,
+  }).from(mileageRecord).where(and(
+    eq(mileageRecord.ownershipId, autoOwnership.id),
+    sql`(${autoOwnership.endedAt} is null or ${mileageRecord.recordedAt} <= ${autoOwnership.endedAt})`,
+  ))
+    .orderBy(...mileageDescending).limit(1).as('latest_mileage');
+  return db.select({
+    ...ownedAutoSelection,
+    currentMileage: { mileage: reading.mileage, source: reading.source, recordedAt: reading.recordedAt },
+  })
     .from(autoOwnership)
     .innerJoin(auto, eq(auto.id, autoOwnership.autoId))
     .innerJoin(autoBrand, eq(autoBrand.id, auto.brandId))
-    .innerJoin(autoModel, eq(autoModel.id, auto.modelId));
+    .innerJoin(autoModel, eq(autoModel.id, auto.modelId))
+    .leftJoinLateral(reading, sql`true`);
 }
 
-export function listAutos(userId: string) {
-  return ownedAutos().where(eq(autoOwnership.userId, userId))
+// A lateral left join may yield an object with null fields instead of null; normalize it at the boundary.
+function normalizeOwnedAuto<Row extends { currentMileage: OwnedAuto['currentMileage'] }>(row: Row): Row {
+  return row.currentMileage?.mileage == null ? { ...row, currentMileage: null } : row;
+}
+
+export async function listAutos(userId: string) {
+  const autos = await ownedAutos().where(eq(autoOwnership.userId, userId))
+    .orderBy(desc(autoOwnership.isPrimary), desc(autoOwnership.startedAt), desc(autoOwnership.createdAt));
+  return autos.map(normalizeOwnedAuto);
+}
+
+export function listActiveAutoTargets(userId: string) {
+  return getDb().select({ id: autoOwnership.autoId, ownershipId: autoOwnership.id }).from(autoOwnership)
+    .where(and(eq(autoOwnership.userId, userId), eq(autoOwnership.status, 'active')))
     .orderBy(desc(autoOwnership.isPrimary), desc(autoOwnership.startedAt), desc(autoOwnership.createdAt));
 }
 
 export async function listOwnerships(userId: string, autoId: string) {
-  const periods = await ownedAutos()
+  const periods = (await ownedAutos()
     .where(and(eq(autoOwnership.userId, userId), eq(autoOwnership.autoId, autoId)))
-    .orderBy(desc(autoOwnership.startedAt), desc(autoOwnership.createdAt));
+    .orderBy(desc(autoOwnership.startedAt), desc(autoOwnership.createdAt))).map(normalizeOwnedAuto);
   if (!periods.length) throw inaccessible();
   return periods;
 }
-
-type Transaction = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
 
 export function garageToday() {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(new Date());
@@ -109,14 +133,19 @@ export async function createAuto(userId: string, { vin, ...data }: CreateAuto) {
     const [created] = await tx.insert(auto).values({ ...characteristics, vin })
       .onConflictDoNothing({ target: auto.vin }).returning({ id: auto.id });
     if (!created) throw new GarageError(409, 'VIN_UNAVAILABLE', 'Этот VIN нельзя добавить в гараж. Обратитесь в поддержку, если считаете это ошибкой.');
-    await tx.insert(autoOwnership).values({ ...period, startedAt: data.startedAt, autoId: created.id, userId });
+    const [ownership] = await tx.insert(autoOwnership).values({
+      ...period, startedAt: data.startedAt, autoId: created.id, userId,
+    }).returning({ id: autoOwnership.id });
+    await syncOwnershipMileage(tx, { userId, autoId: created.id, ownershipId: ownership.id },
+      'purchase', data.startedAt, data.purchaseMileage);
     return created;
   });
 }
 
 export async function editAuto(userId: string, autoId: string, data: EditAuto) {
   if (data.startedAt !== undefined) validateDate(data.startedAt, 'startedAt');
-  const { characteristics, period } = splitAuto(data);
+  const { confirmedPurchaseMileage, ...input } = data;
+  const { characteristics, period } = splitAuto(input);
   return getDb().transaction(async (tx) => {
     const active = await lockActivePeriod(tx, userId, autoId);
     if (characteristics.brandId !== undefined || characteristics.modelId !== undefined) {
@@ -129,6 +158,13 @@ export async function editAuto(userId: string, autoId: string, data: EditAuto) {
     }
     if (Object.values(period).some((value) => value !== undefined)) {
       await tx.update(autoOwnership).set(period).where(eq(autoOwnership.id, active.id));
+      if (period.purchaseMileage !== undefined || period.startedAt !== undefined) {
+        const purchaseMileage = period.purchaseMileage === undefined ? active.purchaseMileage : period.purchaseMileage;
+        const startedAt = period.startedAt ?? active.startedAt;
+        const scope = { userId, autoId, ownershipId: active.id };
+        await assertPurchaseSequence(tx, scope, startedAt, purchaseMileage, confirmedPurchaseMileage);
+        await syncOwnershipMileage(tx, scope, 'purchase', startedAt, purchaseMileage);
+      }
     }
   });
 }
@@ -137,16 +173,22 @@ export async function finishOwnership(userId: string, autoId: string, ownershipI
   return getDb().transaction(async (tx) => {
     const period = await lockActivePeriod(tx, userId, autoId, ownershipId);
     validateDate(data.endedAt, 'endedAt', period.startedAt);
-    if (data.saleMileage !== null && period.purchaseMileage !== null
-      && data.saleMileage < period.purchaseMileage && data.confirmedSaleMileage !== data.saleMileage) {
-      throw new GarageError(400, 'LOWER_MILEAGE_CONFIRMATION_REQUIRED', 'Подтвердите показание одометра.', {
-        saleMileage: ['Пробег при завершении меньше показания при покупке. Проверьте или подтвердите значение.'],
-      });
+    if (data.saleMileage !== null && data.confirmedSaleMileage !== data.saleMileage) {
+      const [previous] = await tx.select({ mileage: mileageRecord.mileage }).from(mileageRecord).where(and(
+        eq(mileageRecord.ownershipId, period.id), lte(mileageRecord.recordedAt, data.endedAt),
+      )).orderBy(...mileageDescending).limit(1);
+      const reference = Math.max(previous?.mileage ?? 0, period.purchaseMileage ?? 0);
+      if (data.saleMileage < reference) {
+        throw new GarageError(400, 'LOWER_MILEAGE_CONFIRMATION_REQUIRED', 'Подтвердите показание одометра.', {
+          saleMileage: ['Пробег при завершении меньше предыдущего показания или пробега при покупке. Проверьте или подтвердите значение.'],
+        });
+      }
     }
     await tx.update(autoOwnership).set({
       endedAt: data.endedAt, saleMileage: data.saleMileage, salePrice: data.salePrice,
       status: 'ended', isPrimary: false,
     }).where(eq(autoOwnership.id, period.id));
+    await syncOwnershipMileage(tx, { userId, autoId, ownershipId }, 'sale', data.endedAt, data.saleMileage);
   });
 }
 

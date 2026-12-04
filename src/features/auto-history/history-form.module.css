@@ -1,0 +1,197 @@
+.form,
+.sectionBody,
+.categoryField,
+.item {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.form {
+  padding: 14px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.categories {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.categories button {
+  display: grid;
+  min-height: 64px;
+  min-width: 0;
+  place-content: center;
+  justify-items: center;
+  gap: 5px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--primary-soft);
+  color: var(--muted);
+  font-size: clamp(0.625rem, 2.45vw, 0.8rem);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.categories button[aria-pressed='true'] {
+  background: var(--primary);
+  color: white;
+}
+
+.section {
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  box-shadow: 0 1px 5px rgb(22 38 63 / 9%);
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.summary svg {
+  color: var(--muted);
+}
+
+.summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.section[open] .summary::after {
+  transform: rotate(45deg);
+}
+
+.count {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-size: 0.85rem;
+}
+
+.sectionBody {
+  padding: 12px;
+}
+
+.item {
+  padding: 12px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.item legend {
+  padding-inline: 5px;
+  font-weight: 650;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.secondary,
+.danger,
+.removeItem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--primary-ink);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.danger,
+.removeItem {
+  color: var(--negative-ink);
+}
+
+.danger {
+  border-color: transparent;
+  background: var(--negative-surface);
+}
+
+.removeItem {
+  justify-self: start;
+}
+
+.hint,
+.counter {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.counter {
+  margin-top: 3px;
+  text-align: end;
+}
+
+.error {
+  color: var(--negative-ink);
+  font-size: 0.9rem;
+}
+
+.warning {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--primary-soft);
+}
+
+.warning p {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.warning svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.dialog {
+  width: min(440px, calc(100% - 32px));
+  margin: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-card);
+}
+
+.dialog::backdrop {
+  background: rgb(20 29 41 / 52%);
+}
+
+@media (min-width: 640px) {
+  .form {
+    gap: 18px;
+    padding: 20px;
+  }
+}
