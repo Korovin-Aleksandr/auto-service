@@ -7,12 +7,14 @@
 }
 
 .page > h1,
+.editorHeading h1,
 .panel h1 {
   font-size: clamp(1.55rem, 3vw, 2rem);
   line-height: 1.18;
 }
 
 .panel h2,
+.quickActions h2,
 .archive h2,
 .empty h2 {
   font-size: 1.15rem;
@@ -47,8 +49,7 @@
   padding: 2rem 1rem;
 }
 
-.empty svg,
-.metric svg {
+.empty svg {
   color: var(--primary);
   flex-shrink: 0;
 }
@@ -114,7 +115,7 @@ a.card[data-archived]:hover .cardTitle {
 
 .cover:has(.coverTitle) {
   min-height: clamp(11rem, 27vw, 14rem);
-  padding-top: 3.3rem;
+  padding-top: 4.1rem;
 }
 
 .carMark {
@@ -125,6 +126,26 @@ a.card[data-archived]:hover .cardTitle {
   transform: translateY(-50%);
   color: #a7c7ff;
   opacity: 0.48;
+}
+
+.coverAction {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control);
+  background: rgb(20 29 41 / 65%);
+}
+
+.coverAction:hover {
+  background: var(--header-deep);
+}
+
+.coverAction:focus-visible {
+  outline-color: var(--on-header);
 }
 
 .coverTitle {
@@ -207,16 +228,102 @@ a.card[data-archived]:hover .cardTitle {
   color: var(--muted);
 }
 
-.metrics {
+.metrics,
+.quickActionRow {
   display: grid;
+  min-width: 0;
+  gap: clamp(0.35rem, 2vw, 0.65rem);
+}
+
+.metrics {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.65rem;
 }
 
 .metric {
-  align-items: flex-start;
-  padding: 0.7rem 0.8rem;
+  min-width: 0;
+  min-height: 60px;
+  padding: clamp(0.4rem, 2vw, 0.7rem);
+  gap: clamp(0.3rem, 1.8vw, 0.65rem);
+  line-height: 1.25;
   overflow-wrap: anywhere;
+}
+
+.metric strong {
+  font-size: clamp(0.84rem, 3.65vw, 1rem);
+}
+
+.metric small {
+  margin-top: 0.15rem;
+  font-size: clamp(0.7rem, 3vw, 0.84rem);
+}
+
+.metricIcon,
+.quickAction span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: clamp(28px, 9.2vw, 38px);
+  height: clamp(28px, 9.2vw, 38px);
+  border-radius: var(--radius-control);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.metricIcon[data-tone='green'],
+.quickAction span[data-tone='green'] {
+  background: var(--positive-surface);
+  color: var(--positive-ink);
+}
+
+.metricIcon[data-tone='orange'],
+.quickAction span[data-tone='orange'] {
+  background: #fff1e0;
+  color: #934800;
+}
+
+.quickAction span[data-tone='purple'] {
+  background: #efe7fc;
+  color: #6540a4;
+}
+
+a.metric:hover,
+a.quickAction:hover {
+  background: var(--surface-subtle);
+}
+
+.achievementsPanel {
+  min-height: clamp(11.25rem, 60vw, 13rem);
+  align-content: start;
+}
+
+.quickActions {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.quickActionRow {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.quickAction {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.3rem;
+  min-width: 0;
+  min-height: 72px;
+  padding: 0.35rem 0.2rem;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-card);
+  font-size: clamp(0.65rem, 2.8vw, 0.82rem);
+  font-weight: 650;
+}
+
+.quickAction:disabled {
+  color: var(--muted);
 }
 
 .achievements svg {
@@ -224,7 +331,6 @@ a.card[data-archived]:hover .cardTitle {
 }
 
 .primary,
-.secondary,
 .back {
   display: inline-flex;
   align-items: center;
@@ -249,31 +355,20 @@ a.card[data-archived]:hover .cardTitle {
   background: var(--primary-hover);
 }
 
-.secondary {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--primary-ink);
-}
-
-.secondary:hover {
-  background: var(--primary-soft);
-}
-
 .back {
   justify-self: start;
   padding-left: 0;
   color: var(--primary-ink);
 }
 
-.actions {
+.editorHeading {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.65rem;
 }
 
-.specs,
-.periods {
+.specs {
   display: grid;
   gap: 0.5rem;
 }
@@ -296,19 +391,6 @@ a.card[data-archived]:hover .cardTitle {
   min-width: 0;
   text-align: right;
   font-weight: 650;
-}
-
-.periods {
-  list-style: none;
-}
-
-.periods a {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-.periods a[aria-current] {
-  font-weight: 700;
 }
 
 .description {

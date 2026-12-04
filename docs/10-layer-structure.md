@@ -41,6 +41,7 @@ src/
   views/
     auth/                # публичные auth-экраны (композиция AuthForm)
     garage/              # GarageScreen, AutoScreen, AutoEditor, GarageNotFound, GarageLoadError
+    auto-history/        # страницы журнала, записи и истории одометра
     profile/             # ProfileScreen, AccountScreen (композиция features/profile + features/auth)
     admin/               # CatalogManager (композиция features/catalog)
   widgets/
@@ -48,10 +49,13 @@ src/
   features/
     auth/                # AuthForm, SignOut
     auto/                # AutoForms (создание/редактирование), FinishForm, PrimaryButton
+    auto-history/        # формы событий и одометра, подтверждение удаления
     profile/             # ProfileNameForm, SessionSettings
     catalog/             # CatalogForm (админка справочника)
   entities/
     auto/                # VIN/поля автомобиля, схемы create/edit/finish, каталог, OwnedAuto
+    auto-event/          # схемы, категории и DTO журнала и ревизий
+    mileage/             # схемы и DTO показаний одометра
     profile/             # editProfileSchema, ProfileDto
     session/             # auth-схемы (sign-up/sign-in/reset/change), AuthDto, AuthSessionDto
   shared/
@@ -61,11 +65,16 @@ src/
       screen-header/     # шапка экрана
       page-loader/       # индикатор загрузки
     lib/
+      calendar-date/     # календарная дата YYYY-MM-DD (zod-схема)
       json-request/      # fetch-обёртка sendJson + RequestError
       form-errors/       # applyRequestError для RHF
+      ruble-amount/      # валидация суммы и форматирование рублей
   server/
     auth/                # Better Auth, сессии, ответы, email
     garage/              # доступ (garageActor), autos, catalog, profile, http-handlers
+    events/              # CRUD событий, работы и запчасти, ревизии
+    expenses/            # синхронизация стоимости работ с расходом
+    mileage/             # история, проверка последовательности и синхронизация показаний
     db/                  # подключение, drizzle-схема
 ```
 

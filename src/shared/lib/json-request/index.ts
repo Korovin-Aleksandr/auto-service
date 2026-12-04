@@ -16,7 +16,7 @@ export class RequestError extends Error {
   }
 }
 
-export async function sendJson(url: string, method: 'POST' | 'PATCH' | 'PUT', body?: object): Promise<unknown> {
+export async function sendJson(url: string, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: object): Promise<unknown> {
   const response = await fetch(url, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : undefined,

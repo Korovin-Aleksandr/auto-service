@@ -26,10 +26,12 @@
   position: sticky;
   bottom: 0;
   z-index: 1;
-  display: flex;
+  display: grid;
   width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 84px)) 52px repeat(2, minmax(0, 84px));
   justify-content: center;
-  gap: min(8vw, 52px);
+  align-items: center;
+  gap: clamp(4px, 2vw, 16px);
   border-top: 1px solid var(--divider);
   padding: 5px 16px max(5px, env(safe-area-inset-bottom));
   background: var(--surface);
@@ -37,21 +39,49 @@
 
 .tab {
   display: grid;
-  width: min(96px, 26vw);
   min-height: 52px;
   justify-items: center;
   align-content: center;
   gap: 2px;
+  border: 0;
   border-radius: var(--radius-control);
+  background: transparent;
   color: var(--muted);
   font-size: 12px;
   font-weight: 620;
 }
 
-.tab:hover,
+.tab:not(:disabled):hover,
 .tab[aria-current] {
   background: var(--primary-soft);
   color: var(--primary-ink);
+}
+
+.tab:disabled {
+  opacity: 0.75;
+}
+
+.addEvent {
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  width: 46px;
+  height: 46px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  color: white;
+  cursor: pointer;
+}
+
+.addEvent:hover {
+  background: var(--primary-hover);
+}
+
+.addEvent:disabled {
+  background: var(--surface-subtle);
+  color: var(--muted);
+  cursor: default;
 }
 
 @media (min-width: 640px) {

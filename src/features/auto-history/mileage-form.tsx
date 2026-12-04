@@ -1,0 +1,99 @@
+'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Gauge } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useRef, useState, type FormEvent } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+
+import { mileageSchema, mileageUrl, type MileageInput, type MileageReading } from '@/entities/mileage';
+import { applyRequestError } from '@/shared/lib/form-errors';
+import { sendJson } from '@/shared/lib/json-request';
+import { Field, Submit } from '@/shared/ui/form-field';
+
+import { HistoryDate, MileageConfirmation, mileageConflict } from './form-parts';
+import styles from './history-form.module.css';
+
+type MileageFormProps = {
+  autoId: string;
+  ownershipId: string;
+  today: string;
+  startedAt: string;
+  record?: MileageReading;
+};
+
+export function MileageForm({ autoId, ownershipId, today, startedAt, record }: MileageFormProps) {
+  const router = useRouter();
+  const requestId = useRef<string | null>(null);
+  const [message, setMessage] = useState('');
+  const [conflict, setConflict] = useState('');
+  const { control, register, handleSubmit, setError, clearErrors, reset, formState } = useForm<MileageInput>({
+    resolver: zodResolver(mileageSchema, undefined, { raw: true }),
+    defaultValues: {
+      recordedAt: record?.recordedAt ?? today,
+      mileage: record?.mileage.toString() ?? '',
+      note: record?.note ?? '',
+    },
+  });
+  const errors = formState.errors;
+  const recordedAt = useWatch({ control, name: 'recordedAt' });
+
+  async function save(values: MileageInput, confirmed: boolean) {
+    setMessage('');
+    const reading = values.recordedAt + '/' + values.mileage;
+    const confirmMileage = confirmed && conflict === reading;
+    setConflict('');
+    clearErrors();
+    try {
+      const base = `/api/autos/${autoId}/mileage`;
+      const query = `?ownershipId=${ownershipId}`;
+      if (record) {
+        await sendJson(`${base}/${record.id}${query}`, 'PATCH', { ...values, version: record.version, confirmMileage });
+      } else {
+        requestId.current ??= crypto.randomUUID();
+        await sendJson(base + query, 'POST', { ...values, requestId: requestId.current, confirmMileage });
+        requestId.current = null;
+        reset();
+      }
+      router.replace(mileageUrl(autoId, ownershipId));
+      router.refresh();
+    } catch (error) {
+      if (mileageConflict(error)) setConflict(reading);
+      else setMessage(applyRequestError(error, ['recordedAt', 'mileage', 'note'], setError));
+    }
+  }
+
+  function onSubmit(values: MileageInput) {
+    return save(values, false);
+  }
+
+  function onConfirm(values: MileageInput) {
+    return save(values, true);
+  }
+
+  function submitForm(submission: FormEvent<HTMLFormElement>) {
+    void handleSubmit(onSubmit)(submission);
+  }
+
+  function confirmReading() {
+    void handleSubmit(onConfirm)();
+  }
+
+  return <form className={styles.form} noValidate onSubmit={submitForm}>
+    <HistoryDate control={control} name="recordedAt" label="Дата показания" today={today} />
+    {recordedAt.length === 10 && recordedAt < startedAt && <p className={styles.hint}>
+      Показание за дату до начала владения.
+    </p>}
+    <Field label="Одометр, км" icon={<Gauge size={18} />} error={errors.mileage?.message}>
+      {(props) => <input {...props} {...register('mileage')} inputMode="numeric" required placeholder="Например, 126800" />}
+    </Field>
+    <Field label="Пояснение" error={errors.note?.message}>
+      {(props) => <textarea {...props} {...register('note')} maxLength={500} rows={3} placeholder="По желанию" />}
+    </Field>
+    {message && <p className={styles.error} role="alert">{message}</p>}
+    {conflict && <MileageConfirmation saving={formState.isSubmitting} onConfirm={confirmReading} />}
+    <Submit saving={formState.isSubmitting} disabled={Boolean(record) && !formState.isDirty}>
+      {record ? 'Сохранить изменения' : 'Сохранить показание'}
+    </Submit>
+  </form>;
+}

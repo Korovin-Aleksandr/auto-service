@@ -15,7 +15,7 @@ import { createAuto, editAuto, finishOwnership, listAutos, listOwnerships, selec
 import { listBrands, listModels, saveCatalogItem } from './catalog';
 import { getProfile } from './profile';
 
-async function handle(request: Request, action: (actor: GarageActor) => Promise<Response>) {
+export async function handleGarageRequest(request: Request, action: (actor: GarageActor) => Promise<Response>) {
   await connection();
   try {
     if (request.method !== 'GET' && request.method !== 'HEAD' && request.headers.get('Origin') !== getAuthOrigin()) {
@@ -33,7 +33,7 @@ async function handle(request: Request, action: (actor: GarageActor) => Promise<
   }
 }
 
-async function body<T extends z.ZodType>(request: Request, schema: T): Promise<z.output<T>> {
+export async function readGarageBody<T extends z.ZodType>(request: Request, schema: T): Promise<z.output<T>> {
   const result = schema.safeParse(await request.json().catch(() => null));
   if (!result.success) {
     const { fieldErrors } = z.flattenError(result.error);
@@ -42,28 +42,28 @@ async function body<T extends z.ZodType>(request: Request, schema: T): Promise<z
   return result.data;
 }
 
-function id(value: string) {
+export function garageId(value: string) {
   const result = autoIdSchema.safeParse(value);
   if (!result.success) throw inaccessible();
   return result.data;
 }
 
 export function getAutos(request: Request) {
-  return handle(request, async (actor) => authJson({ autos: await listAutos(actor.id) }));
+  return handleGarageRequest(request, async (actor) => authJson({ autos: await listAutos(actor.id) }));
 }
 
 export function postAuto(request: Request) {
-  return handle(request, async (actor) => {
-    const created = await createAuto(actor.id, await body(request, createAutoSchema));
+  return handleGarageRequest(request, async (actor) => {
+    const created = await createAuto(actor.id, await readGarageBody(request, createAutoSchema));
     return authJson(created, { status: 201 });
   });
 }
 
 export function getAuto(request: Request, autoId: string) {
-  return handle(request, async (actor) => {
-    const periods = await listOwnerships(actor.id, id(autoId));
+  return handleGarageRequest(request, async (actor) => {
+    const periods = await listOwnerships(actor.id, garageId(autoId));
     const requested = new URL(request.url).searchParams.get('ownershipId');
-    const ownershipId = requested === null ? null : id(requested);
+    const ownershipId = requested === null ? null : garageId(requested);
     const selected = ownershipId
       ? periods.find((period) => period.ownershipId === ownershipId)
       : periods.find((period) => period.status === 'active') ?? periods[0];
@@ -73,36 +73,36 @@ export function getAuto(request: Request, autoId: string) {
 }
 
 export function patchAuto(request: Request, autoId: string) {
-  return handle(request, async (actor) => {
-    await editAuto(actor.id, id(autoId), await body(request, editAutoSchema));
+  return handleGarageRequest(request, async (actor) => {
+    await editAuto(actor.id, garageId(autoId), await readGarageBody(request, editAutoSchema));
     return authJson({ success: true });
   });
 }
 
 export function getOwnerships(request: Request, autoId: string) {
-  return handle(request, async (actor) => authJson({ ownerships: await listOwnerships(actor.id, id(autoId)) }));
+  return handleGarageRequest(request, async (actor) => authJson({ ownerships: await listOwnerships(actor.id, garageId(autoId)) }));
 }
 
 export function postFinish(request: Request, autoId: string, ownershipId: string) {
-  return handle(request, async (actor) => {
-    await finishOwnership(actor.id, id(autoId), id(ownershipId), await body(request, finishOwnershipSchema));
+  return handleGarageRequest(request, async (actor) => {
+    await finishOwnership(actor.id, garageId(autoId), garageId(ownershipId), await readGarageBody(request, finishOwnershipSchema));
     return authJson({ success: true });
   });
 }
 
 export function putPrimary(request: Request, autoId: string) {
-  return handle(request, async (actor) => {
-    await selectPrimaryAuto(actor.id, id(autoId));
+  return handleGarageRequest(request, async (actor) => {
+    await selectPrimaryAuto(actor.id, garageId(autoId));
     return authJson({ success: true });
   });
 }
 
 export function getBrands(request: Request) {
-  return handle(request, async () => authJson({ brands: await listBrands() }));
+  return handleGarageRequest(request, async () => authJson({ brands: await listBrands() }));
 }
 
 export function getModels(request: Request) {
-  return handle(request, async () => {
+  return handleGarageRequest(request, async () => {
     const result = autoIdSchema.safeParse(new URL(request.url).searchParams.get('brandId'));
     if (!result.success) throw new GarageError(400, 'VALIDATION_ERROR', 'Укажите марку.');
     return authJson({ models: await listModels(result.data) });
@@ -110,7 +110,7 @@ export function getModels(request: Request) {
 }
 
 export function getCatalog(request: Request) {
-  return handle(request, async (actor) => {
+  return handleGarageRequest(request, async (actor) => {
     requireAdmin(actor);
     const [brands, models] = await Promise.all([listBrands(), listModels()]);
     return authJson({ brands, models });
@@ -118,21 +118,21 @@ export function getCatalog(request: Request) {
 }
 
 export function writeCatalog(request: Request) {
-  return handle(request, async (actor) => {
+  return handleGarageRequest(request, async (actor) => {
     requireAdmin(actor);
     const isNew = request.method === 'POST';
-    const item = isNew ? await body(request, createCatalogSchema) : await body(request, editCatalogSchema);
+    const item = isNew ? await readGarageBody(request, createCatalogSchema) : await readGarageBody(request, editCatalogSchema);
     return authJson(await saveCatalogItem(actor, item), { status: isNew ? 201 : 200 });
   });
 }
 
 export function readProfile(request: Request) {
-  return handle(request, async (actor) => authJson(await getProfile(actor)));
+  return handleGarageRequest(request, async (actor) => authJson(await getProfile(actor)));
 }
 
 export function patchProfile(request: Request) {
-  return handle(request, async () => {
-    const input = await body(request, editProfileSchema);
+  return handleGarageRequest(request, async () => {
+    const input = await readGarageBody(request, editProfileSchema);
     const response = await getAuth().api.updateUser({ headers: request.headers, body: input, asResponse: true });
     return adaptAuthResponse(response);
   });

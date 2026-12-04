@@ -76,6 +76,7 @@ export const autoOwnership = pgTable('auto_ownerships', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull(),
 }, (table) => [
+  unique('auto_ownership_context_key').on(table.id, table.autoId, table.userId),
   uniqueIndex('auto_ownership_active_auto_key').on(table.autoId).where(sql`${table.status} = 'active'`),
   uniqueIndex('auto_ownership_primary_user_key').on(table.userId).where(sql`${table.isPrimary}`),
   index('auto_ownership_user_auto_idx').on(table.userId, table.autoId),

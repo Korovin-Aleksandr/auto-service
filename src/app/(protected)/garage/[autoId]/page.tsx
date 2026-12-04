@@ -1,28 +1,18 @@
-import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 
-import { autoIdSchema } from '@/entities/auto';
-import { GarageError, garageActor } from '@/server/garage/access';
-import { listOwnerships } from '@/server/garage/autos';
+import { monthlyWorkExpenses } from '@/server/expenses/event-expense';
+import { garageToday } from '@/server/garage/autos';
 import { PageLoader } from '@/shared/ui/page-loader';
 import { AutoScreen } from '@/views/garage';
 
+import { loadHistoryAuto } from './history-access';
+
 async function AutoContent({ params, searchParams }: PageProps<'/garage/[autoId]'>) {
-  const actor = await garageActor();
   const [{ autoId }, { ownershipId }] = await Promise.all([params, searchParams]);
-  const id = autoIdSchema.safeParse(autoId);
-  if (!id.success) notFound();
-  const periodId = ownershipId === undefined ? undefined : autoIdSchema.safeParse(ownershipId);
-  if (periodId && !periodId.success) notFound();
-  const periods = await listOwnerships(actor.id, id.data).catch((error: unknown) => {
-    if (error instanceof GarageError && error.status === 404) notFound();
-    throw error;
-  });
-  const item = periodId === undefined
-    ? periods.find((period) => period.status === 'active') ?? periods[0]
-    : periods.find((period) => period.ownershipId === periodId.data);
-  if (!item) notFound();
-  return <AutoScreen item={item} periods={periods} />;
+  const { item, scope } = await loadHistoryAuto(autoId, ownershipId);
+  const today = garageToday();
+  const monthlyExpenses = await monthlyWorkExpenses(scope, today);
+  return <AutoScreen {...{ item, today, monthlyExpenses }} />;
 }
 
 export default function AutoPage(props: PageProps<'/garage/[autoId]'>) {

@@ -1,0 +1,174 @@
+'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import { CarFront, Gauge, Ellipsis, SlidersHorizontal, Wallet, Wrench } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useRef, useState, type FormEvent } from 'react';
+import { Controller, useForm, useWatch } from 'react-hook-form';
+import { z } from 'zod';
+
+import {
+  eventCategories, eventSchema, eventUrl, executionTypes, mainEventCategories, type EventDetails, type EventInput,
+} from '@/entities/auto-event';
+import { applyRequestError } from '@/shared/lib/form-errors';
+import { sendJson } from '@/shared/lib/json-request';
+import { formatPriceInput } from '@/shared/lib/ruble-amount';
+import { Field, Submit } from '@/shared/ui/form-field';
+
+import { EventItems } from './event-items';
+import { HistoryDate, MileageConfirmation, mileageConflict } from './form-parts';
+import styles from './history-form.module.css';
+
+const eventIdResponse = z.object({ id: z.uuid() });
+
+const quickCategories = [
+  { id: 'maintenance', label: 'Обслуживание', icon: Wrench },
+  { id: 'repair', label: 'Ремонт', icon: CarFront },
+  { id: 'tuning', label: 'Тюнинг', icon: SlidersHorizontal },
+  { id: 'other', label: 'Прочее', icon: Ellipsis },
+] as const;
+
+const errorFields = [
+  'categoryId', 'title', 'eventDate', 'mileage', 'description',
+  'executionType', 'serviceCenterName', 'items', 'workCost',
+] as const;
+
+type EventFormProps = {
+  autoId: string;
+  ownershipId: string;
+  today: string;
+  startedAt: string;
+  event?: EventDetails;
+};
+
+export function EventForm({ autoId, ownershipId, today, startedAt, event }: EventFormProps) {
+  const router = useRouter();
+  const requestId = useRef<string | null>(null);
+  const [message, setMessage] = useState('');
+  const [conflict, setConflict] = useState('');
+  const { control, register, handleSubmit, setError, clearErrors, reset, formState } = useForm<EventInput>({
+    resolver: zodResolver(eventSchema, undefined, { raw: true }),
+    defaultValues: {
+      categoryId: event?.categoryId ?? 'maintenance',
+      title: event?.title ?? '',
+      eventDate: event?.eventDate ?? today,
+      mileage: event?.mileage?.toString() ?? '',
+      description: event?.description ?? '',
+      workCost: formatPriceInput(event?.workCost ?? null),
+      executionType: event?.executionType ?? 'unspecified',
+      serviceCenterName: event?.serviceCenterName ?? '',
+      items: event?.items.map((item) => ({
+        ...item, manufacturer: item.manufacturer ?? '', partNumber: item.partNumber ?? '',
+        quantity: item.quantity === null ? '' : String(Number(item.quantity)), description: item.description ?? '',
+      })) ?? [],
+    },
+  });
+  const errors = formState.errors;
+  const eventDate = useWatch({ control, name: 'eventDate' });
+  const description = useWatch({ control, name: 'description' }) ?? '';
+
+  async function save(values: EventInput, confirmed: boolean) {
+    setMessage('');
+    const reading = values.eventDate + '/' + values.mileage;
+    const confirmMileage = confirmed && conflict === reading;
+    setConflict('');
+    clearErrors();
+    try {
+      const base = `/api/autos/${autoId}/events`;
+      const query = `?ownershipId=${ownershipId}`;
+      let id: string;
+      if (event) {
+        await sendJson(`${base}/${event.id}${query}`, 'PATCH', { ...values, version: event.version, confirmMileage });
+        id = event.id;
+      } else {
+        requestId.current ??= crypto.randomUUID();
+        const result = await sendJson(base + query, 'POST', { ...values, requestId: requestId.current, confirmMileage });
+        id = eventIdResponse.parse(result).id;
+        requestId.current = null;
+        reset();
+      }
+      router.replace(eventUrl(autoId, ownershipId, '/' + id));
+      router.refresh();
+    } catch (error) {
+      if (mileageConflict(error)) setConflict(reading);
+      else setMessage(applyRequestError(error, errorFields, setError));
+    }
+  }
+
+  function onSubmit(values: EventInput) {
+    return save(values, false);
+  }
+
+  function onConfirm(values: EventInput) {
+    return save(values, true);
+  }
+
+  function submitForm(submission: FormEvent<HTMLFormElement>) {
+    void handleSubmit(onSubmit)(submission);
+  }
+
+  function confirmReading() {
+    void handleSubmit(onConfirm)();
+  }
+
+  return <form className={styles.form} noValidate onSubmit={submitForm}>
+    <Controller control={control} name="categoryId" render={({ field }) => {
+      const more = !mainEventCategories.some((id) => id === field.value);
+      return <div className={styles.categoryField}>
+        <div className={styles.categories} role="group" aria-label="Категория записи">
+          {quickCategories.map(({ id, label, icon: Icon }) => (
+            <button type="button" key={id} aria-pressed={id === 'other' ? more : field.value === id}
+              onClick={() => field.onChange(id)}>
+              <Icon size={22} aria-hidden="true" />{label}
+            </button>
+          ))}
+        </div>
+        {more && <Field label="Категория" error={errors.categoryId?.message}>
+          {(props) => <select {...props} {...field}>
+            {Object.entries(eventCategories)
+              .filter(([id]) => !mainEventCategories.some((main) => main === id))
+              .map(([id, label]) => <option value={id} key={id}>{label}</option>)}
+          </select>}
+        </Field>}
+      </div>;
+    }} />
+    <Field label="Название работ" error={errors.title?.message}>
+      {(props) => <input {...props} {...register('title')} maxLength={150} required placeholder="Например, замена масла" />}
+    </Field>
+    <HistoryDate control={control} name="eventDate" label="Дата" today={today} />
+    {eventDate.length === 10 && eventDate < startedAt && <p className={styles.hint}>
+      Событие произошло до начала владения. Запись будет отмечена в журнале.
+    </p>}
+    <Field label="Одометр, км" icon={<Gauge size={18} />} error={errors.mileage?.message}>
+      {(props) => <input {...props} {...register('mileage')} inputMode="numeric" placeholder="По желанию" />}
+    </Field>
+    <div>
+      <Field label="Описание" error={errors.description?.message}>
+        {(props) => <textarea {...props} {...register('description')} maxLength={500} rows={3} placeholder="По желанию" />}
+      </Field>
+      <p className={styles.counter}>{description.length} / 500</p>
+    </div>
+    <EventItems control={control} register={register} error={errors.items?.message ?? errors.items?.root?.message} />
+    <details className={styles.section} open={event?.serviceCenterName || event?.executionType && event.executionType !== 'unspecified' ? true : undefined}>
+      <summary className={styles.summary}><Wrench size={18} aria-hidden="true" /> Где выполнены работы</summary>
+      <div className={styles.sectionBody}>
+        <Field label="Способ выполнения" error={errors.executionType?.message}>
+          {(props) => <select {...props} {...register('executionType')}>
+            {Object.entries(executionTypes).map(([id, label]) => <option value={id} key={id}>{label}</option>)}
+          </select>}
+        </Field>
+        <Field label="Название сервиса" error={errors.serviceCenterName?.message}>
+          {(props) => <input {...props} {...register('serviceCenterName')} maxLength={150} placeholder="По желанию" />}
+        </Field>
+      </div>
+    </details>
+    <Field label="Стоимость работ, ₽" icon={<Wallet size={18} />} error={errors.workCost?.message}>
+      {(props) => <input {...props} {...register('workCost')} inputMode="decimal" placeholder="По желанию" />}
+    </Field>
+    {message && <p className={styles.error} role="alert">{message}</p>}
+    {conflict && <MileageConfirmation saving={formState.isSubmitting} onConfirm={confirmReading} />}
+    <Submit saving={formState.isSubmitting} disabled={Boolean(event) && !formState.isDirty}>
+      {event ? 'Сохранить изменения' : 'Сохранить запись'}
+    </Submit>
+  </form>;
+}
