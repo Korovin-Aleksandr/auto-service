@@ -6,6 +6,7 @@ import {
   eventCategories, eventItemTypes, eventUrl, executionTypes, type EventDetails, type EventItem, type EventSnapshot,
 } from '@/entities/auto-event';
 import { EventForm, RemoveHistoryRecord } from '@/features/auto-history';
+import { withQueryParam } from '@/shared/lib/local-href';
 import { formatRubles } from '@/shared/lib/ruble-amount';
 
 import { formatDate, formatMileage, formatTimestamp } from './history-parts';
@@ -42,9 +43,10 @@ function snapshotFields(event: EventSnapshot) {
 type EventScreenProps = {
   auto: OwnedAuto;
   event: EventDetails;
+  returnTo?: string;
 };
 
-export function EventScreen({ auto, event }: EventScreenProps) {
+export function EventScreen({ auto, event, returnTo }: EventScreenProps) {
   const { id, ownershipId } = auto;
   const editable = auto.status === 'active';
   const journal = eventUrl(id, ownershipId);
@@ -52,7 +54,7 @@ export function EventScreen({ auto, event }: EventScreenProps) {
     <section className={styles.panel}>
       <div className={styles.toolbar}>
         <span className={styles.archive}>{eventCategories[event.categoryId]}</span>
-        {editable && <Link className={styles.secondary} href={eventUrl(id, ownershipId, '/' + event.id) + '&edit=1'}>
+        {editable && <Link className={styles.secondary} href={withQueryParam(eventUrl(id, ownershipId, '/' + event.id) + '&edit=1', 'returnTo', returnTo)}>
           <Edit3 size={16} aria-hidden="true" /> Изменить
         </Link>}
       </div>
@@ -94,11 +96,11 @@ export function EventScreen({ auto, event }: EventScreenProps) {
       }) : <p className={styles.muted}>Запись ещё не менялась.</p>}
     </section>
     {editable && <RemoveHistoryRecord apiUrl={`/api/autos/${id}/events/${event.id}?ownershipId=${ownershipId}`}
-      returnUrl={journal} version={event.version} kind="event" />}
+      returnUrl={returnTo ?? journal} version={event.version} kind="event" />}
   </div>;
 }
 
-export function EventEditor({ auto, today, event }: { auto: OwnedAuto; today: string; event?: EventDetails }) {
+export function EventEditor({ auto, today, event, returnTo }: { auto: OwnedAuto; today: string; event?: EventDetails; returnTo?: string }) {
   return <EventForm key={event?.version ?? auto.ownershipId} autoId={auto.id} ownershipId={auto.ownershipId}
-    startedAt={auto.startedAt} today={today} event={event} />;
+    startedAt={auto.startedAt} today={today} event={event} returnTo={returnTo} />;
 }

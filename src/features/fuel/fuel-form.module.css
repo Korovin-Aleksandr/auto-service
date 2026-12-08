@@ -1,0 +1,163 @@
+.form,
+.fields,
+.gradeField,
+.dialogBody {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.form {
+  padding: clamp(14px, 4vw, 22px);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.gradeField {
+  border: 0;
+}
+
+.gradeField legend {
+  margin-bottom: 6px;
+  font-weight: 650;
+}
+
+.gradeOptions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background: var(--primary-soft);
+}
+
+.grade {
+  position: relative;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.grade input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.grade span {
+  display: grid;
+  min-height: 44px;
+  place-items: center;
+  padding-inline: 3px;
+  border-radius: 9px;
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-align: center;
+}
+
+.grade input:checked + span {
+  background: var(--primary);
+  color: white;
+}
+
+.grade input:focus-visible + span {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.error {
+  color: var(--negative-ink);
+  font-size: 0.86rem;
+}
+
+.warning {
+  display: grid;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  font-size: 0.88rem;
+  gap: 8px;
+  background: var(--primary-soft);
+  color: var(--ink);
+}
+
+.warning p {
+  display: flex;
+  gap: 7px;
+}
+
+.warning svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.primary,
+.secondary,
+.danger,
+.remove {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--primary-ink);
+  font-size: 0.88rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.primary {
+  border-color: transparent;
+  background: var(--primary);
+  color: white;
+}
+
+.danger,
+.remove {
+  color: var(--negative-ink);
+}
+
+.danger {
+  border-color: transparent;
+  background: var(--negative-surface);
+}
+
+.actions button:disabled {
+  opacity: 0.72;
+  cursor: wait;
+}
+
+.remove {
+  justify-self: start;
+}
+
+.dialog {
+  width: min(440px, calc(100% - 32px));
+  margin: auto;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-card);
+}
+
+.dialog::backdrop {
+  background: rgb(20 29 41 / 52%);
+}
+
+@media (min-width: 540px) {
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

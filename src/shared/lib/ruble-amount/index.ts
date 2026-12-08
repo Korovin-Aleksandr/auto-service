@@ -1,13 +1,15 @@
 import { z } from 'zod';
 
+export const maxRubleAmountKopecks = 99_999_999_999;
+
 export const rubleAmountSchema = z.string().trim().transform((value) => value.replace(',', '.'))
   .pipe(z.string().regex(/^(?:\d+(?:\.\d{1,2})?)?$/, 'Введите число с точностью до 2 знаков.'))
-  .refine((value) => Number(value) <= 999_999_999.99, 'Значение слишком велико.')
   .transform((value) => {
     if (!value) return null;
     const [rubles, kopecks = ''] = value.split('.');
     return Number(rubles) * 100 + Number(kopecks.padEnd(2, '0'));
-  });
+  })
+  .refine((value) => value === null || value <= maxRubleAmountKopecks, 'Значение слишком велико.');
 
 const rubles = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', minimumFractionDigits: 0 });
 

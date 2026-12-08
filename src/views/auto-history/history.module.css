@@ -24,16 +24,6 @@
   gap: 8px 12px;
 }
 
-.context {
-  display: grid;
-  align-self: center;
-  min-width: 0;
-  gap: 4px;
-  overflow-wrap: anywhere;
-}
-
-.context summary,
-.filter summary,
 .revision summary {
   cursor: pointer;
 }
@@ -48,40 +38,45 @@
   font-weight: 650;
 }
 
-.periods,
 .rows,
 .items {
   list-style: none;
 }
 
-.periods a {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  color: var(--primary-ink);
-}
-
-.periods a[aria-current] {
-  font-weight: 700;
-}
-
 .chips {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 6px;
 }
 
 .chips a {
-  display: inline-grid;
+  display: grid;
+  grid-column: span 2;
   place-items: center;
   min-height: 44px;
-  min-width: 44px;
+  min-width: 0;
   border-radius: var(--radius-control);
-  padding: 4px clamp(8px, 2.9vw, 14px);
+  padding: 4px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 0.83rem;
+  font-size: clamp(0.75rem, 3.2vw, 0.85rem);
   font-weight: 650;
+  text-align: center;
+}
+
+.chips a:nth-child(5) {
+  grid-column: 2 / span 2;
+}
+
+@media (min-width: 640px) {
+  .chips {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .chips a,
+  .chips a:nth-child(5) {
+    grid-column: auto;
+  }
 }
 
 .chips a:hover {
@@ -94,8 +89,7 @@
 }
 
 .panel,
-.rows,
-.filter {
+.rows {
   border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: var(--shadow-card);
@@ -106,21 +100,10 @@
   overflow-wrap: anywhere;
 }
 
-.filter summary {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 12px;
-  font-size: 0.9rem;
-  font-weight: 650;
-}
-
 .filters {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  padding: 4px 12px 12px;
 }
 
 .filters label {
@@ -207,8 +190,18 @@ a.row:hover {
 
 .icon[data-category='tuning'],
 .icon[data-category='detailing'] {
-  background: #f0eaff;
-  color: #5b38ad;
+  background: var(--purple-soft);
+  color: var(--purple-ink);
+}
+
+.icon[data-category='fuel'] {
+  background: var(--positive-surface);
+  color: var(--positive-ink);
+}
+
+.icon[data-category='expense'] {
+  background: var(--amber-soft);
+  color: var(--amber-ink);
 }
 
 .muted {
@@ -247,10 +240,6 @@ a.row:hover {
   padding: 10px;
   border-radius: var(--radius-control);
   background: var(--negative-surface);
-}
-
-.odometer {
-  font-size: 1.45rem;
 }
 
 .primary,
@@ -308,12 +297,6 @@ a.row:hover {
 
 .changes dd {
   white-space: pre-wrap;
-}
-
-.pagination {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 
 @media (min-width: 640px) {

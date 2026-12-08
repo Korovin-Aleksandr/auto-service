@@ -4,6 +4,7 @@ const errorSchema = z.object({
   code: z.string().optional(),
   message: z.string(),
   fieldErrors: z.record(z.string(), z.array(z.string())).optional(),
+  details: z.unknown().optional(),
 });
 
 export class RequestError extends Error {
@@ -11,6 +12,7 @@ export class RequestError extends Error {
     message: string,
     public readonly code?: string,
     public readonly fieldErrors?: Record<string, string[]>,
+    public readonly details?: unknown,
   ) {
     super(message);
   }
@@ -27,7 +29,7 @@ export async function sendJson(url: string, method: 'POST' | 'PATCH' | 'PUT' | '
     const error = errorSchema.safeParse(result);
     throw new RequestError(
       error.data?.message ?? 'Не удалось сохранить данные. Попробуйте ещё раз.',
-      error.data?.code, error.data?.fieldErrors,
+      error.data?.code, error.data?.fieldErrors, error.data?.details,
     );
   }
   return result;

@@ -12,7 +12,16 @@ type RemoveHistoryRecordProps = {
   apiUrl: string;
   returnUrl: string;
   version: number;
-  kind: 'event' | 'mileage';
+  kind: 'event' | 'mileage' | 'expense';
+};
+
+const deleteCopy = {
+  event: {
+    label: 'Удалить запись',
+    description: 'Вместе с записью удалятся позиции, история изменений, показание одометра и связанный расход.',
+  },
+  mileage: { label: 'Удалить показание', description: 'Показание будет удалено из истории одометра.' },
+  expense: { label: 'Удалить расход', description: 'Сумма расхода будет вычтена из итогов.' },
 };
 
 export function RemoveHistoryRecord({ apiUrl, returnUrl, version, kind }: RemoveHistoryRecordProps) {
@@ -21,7 +30,7 @@ export function RemoveHistoryRecord({ apiUrl, returnUrl, version, kind }: Remove
   const labelId = useId();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const label = kind === 'event' ? 'Удалить запись' : 'Удалить показание';
+  const { label, description } = deleteCopy[kind];
 
   async function onDelete() {
     setBusy(true);
@@ -46,9 +55,7 @@ export function RemoveHistoryRecord({ apiUrl, returnUrl, version, kind }: Remove
       onCancel={(event) => { if (busy) event.preventDefault(); }} onClose={() => setMessage('')}>
       <div className={styles.sectionBody}>
         <h2 id={labelId}>{label}?</h2>
-        <p>{kind === 'event'
-          ? 'Вместе с записью удалятся позиции, история изменений, показание одометра и связанный расход.'
-          : 'Показание будет удалено из истории одометра.'}</p>
+        <p>{description}</p>
         {message && <p className={styles.error} role="alert">{message}</p>}
         <div className={styles.columns}>
           <button type="button" className={styles.secondary} disabled={busy} onClick={() => dialog.current?.close()}>

@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
-import { mileageSchema, mileageUrl, type MileageInput, type MileageReading } from '@/entities/mileage';
+import { mileageSchema, type MileageInput, type MileageReading } from '@/entities/mileage';
 import { applyRequestError } from '@/shared/lib/form-errors';
 import { sendJson } from '@/shared/lib/json-request';
 import { Field, Submit } from '@/shared/ui/form-field';
@@ -19,10 +19,11 @@ type MileageFormProps = {
   ownershipId: string;
   today: string;
   startedAt: string;
+  returnUrl: string;
   record?: MileageReading;
 };
 
-export function MileageForm({ autoId, ownershipId, today, startedAt, record }: MileageFormProps) {
+export function MileageForm({ autoId, ownershipId, today, startedAt, returnUrl, record }: MileageFormProps) {
   const router = useRouter();
   const requestId = useRef<string | null>(null);
   const [message, setMessage] = useState('');
@@ -55,7 +56,7 @@ export function MileageForm({ autoId, ownershipId, today, startedAt, record }: M
         requestId.current = null;
         reset();
       }
-      router.replace(mileageUrl(autoId, ownershipId));
+      router.replace(returnUrl);
       router.refresh();
     } catch (error) {
       if (mileageConflict(error)) setConflict(reading);

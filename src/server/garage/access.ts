@@ -10,6 +10,7 @@ export class GarageError extends Error {
     public readonly code: string,
     message: string,
     public readonly fieldErrors?: Record<string, string[] | undefined>,
+    public readonly details?: object,
   ) {
     super(message);
   }

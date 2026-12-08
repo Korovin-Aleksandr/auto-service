@@ -17,7 +17,19 @@
 
 .wide {
   max-width: 720px;
+}
+
+.bar[data-leading="false"],
+.wide[data-leading="false"] {
+  grid-template-columns: minmax(0, 1fr) 44px;
+}
+
+.wide[data-leading="true"][data-action="false"] {
   grid-template-columns: 44px minmax(0, 1fr);
+}
+
+.action {
+  grid-column: -2 / -1;
 }
 
 .title {

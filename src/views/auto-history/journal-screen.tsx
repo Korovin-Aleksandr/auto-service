@@ -1,17 +1,26 @@
-import { ChevronRight, Filter, Plus, SlidersHorizontal, Wrench, CarFront, Ellipsis } from 'lucide-react';
+import { CarFront, ChevronRight, Coins, Ellipsis, Filter, Fuel, SlidersHorizontal, Wrench } from 'lucide-react';
+import Form from 'next/form';
 import Link from 'next/link';
 
 import type { OwnedAuto } from '@/entities/auto';
-import { eventCategories, eventUrl, type EventFilters, type EventSummary } from '@/entities/auto-event';
+import { eventCategories, eventUrl, type JournalEntry, type JournalFilters } from '@/entities/auto-event';
+import { expensesUrl } from '@/entities/expense';
+import { fuelUrl } from '@/entities/fuel';
+import { withQueryParam } from '@/shared/lib/local-href';
 import { formatRubles } from '@/shared/lib/ruble-amount';
+import { Modal } from '@/shared/ui/modal';
+import { ScreenHeader } from '@/shared/ui/screen-header';
+import { HistoryAuto, HistoryPagination } from '@/widgets/history-navigation';
 
-import { HistoryAuto, HistoryPagination, formatMileage, formatMonth, formatShortDate } from './history-parts';
+import { formatMileage, formatMonth, formatShortDate } from './history-parts';
 import styles from './history.module.css';
 
 const chips = [
   { id: undefined, label: 'Все' },
   { id: 'maintenance', label: 'ТО' },
   { id: 'repair', label: 'Ремонт' },
+  { id: 'fuel', label: 'Заправка' },
+  { id: 'expenses', label: 'Расходы' },
   { id: 'tuning', label: 'Тюнинг' },
   { id: 'more', label: 'Прочее' },
 ] as const;
@@ -21,106 +30,106 @@ const icons = { maintenance: Wrench, repair: CarFront, tuning: SlidersHorizontal
 type JournalScreenProps = {
   auto: OwnedAuto;
   periods: OwnedAuto[];
-  events: EventSummary[];
-  filters: EventFilters;
+  entries: JournalEntry[];
+  filters: JournalFilters;
   hasNext: boolean;
   filterError: boolean;
 };
 
-function journalHref(auto: OwnedAuto, filters: EventFilters) {
-  const [path, query] = eventUrl(auto.id, auto.ownershipId).split('?');
-  const search = new URLSearchParams(query);
+function journalHref(auto: OwnedAuto, filters: JournalFilters) {
+  const search = new URLSearchParams({ ownershipId: auto.ownershipId });
   for (const [key, value] of Object.entries(filters)) {
     if (value !== undefined && value !== '' && !(key === 'page' && value === 1)) search.set(key, String(value));
   }
-  return path + '?' + search.toString();
+  return `/garage/${auto.id}/journal?${search}`;
 }
 
-function JournalFilters({ auto, filters, filterError }: Pick<JournalScreenProps, 'auto' | 'filters' | 'filterError'>) {
-  const externalCategory = filters.category && !chips.some(({ id }) => id === filters.category);
-  const expanded = Boolean(filterError || externalCategory || filters.from || filters.to || filters.q
-    || filters.minMileage !== undefined || filters.maxMileage !== undefined);
-  return <>
-    <nav className={styles.chips} aria-label="Фильтр по категории">
-      {chips.map(({ id, label }) => <Link key={label} href={journalHref(auto, { ...filters, category: id, page: 1 })}
-        aria-current={filters.category === id || (id === 'more' && externalCategory) ? 'page' : undefined}>
-        {label}
-      </Link>)}
-    </nav>
-    <details className={styles.filter} open={expanded || undefined}>
-      <summary><Filter size={17} aria-hidden="true" /> Фильтры и поиск</summary>
-      <form className={styles.filters} method="get" action={`/garage/${auto.id}/journal`}>
-        <input type="hidden" name="ownershipId" value={auto.ownershipId} />
-        <label className={styles.full}>Поиск
-          <input name="q" type="search" defaultValue={filters.q} maxLength={150} placeholder="По названию или описанию" />
-        </label>
-        <label className={styles.full}>Категория
-          <select name="category" defaultValue={filters.category ?? ''}>
-            <option value="">Все категории</option>
-            <option value="more">Все прочие категории</option>
-            {Object.entries(eventCategories).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
-        </label>
-        <label>Дата с <input name="from" type="date" defaultValue={filters.from} /></label>
-        <label>Дата по <input name="to" type="date" defaultValue={filters.to} /></label>
-        <label>Пробег от, км <input name="minMileage" inputMode="numeric" pattern="[0-9]{1,7}" defaultValue={filters.minMileage} /></label>
-        <label>Пробег до, км <input name="maxMileage" inputMode="numeric" pattern="[0-9]{1,7}" defaultValue={filters.maxMileage} /></label>
-        <div className={styles.full}>
-          <button type="submit" className={styles.secondary}>Применить</button>
-          <Link href={eventUrl(auto.id, auto.ownershipId)} className={styles.secondary}>Сбросить</Link>
-        </div>
-      </form>
-    </details>
-  </>;
+function JournalFilters({ auto, filters }: Pick<JournalScreenProps, 'auto' | 'filters'>) {
+  return <Modal title="Фильтры журнала" trigger={<Filter size={22} aria-hidden="true" />}>
+    <Form className={styles.filters} action={`/garage/${auto.id}/journal`} key={journalHref(auto, filters)}>
+      <input type="hidden" name="ownershipId" value={auto.ownershipId} />
+      <label className={styles.full}>Поиск
+        <input name="q" type="search" defaultValue={filters.q} maxLength={150} placeholder="По названию или описанию" />
+      </label>
+      <label className={styles.full}>Категория
+        <select name="category" defaultValue={filters.category ?? ''}>
+          <option value="">Все категории</option>
+          <option value="fuel">Заправки</option>
+          <option value="expenses">Расходы</option>
+          <option value="more">Все прочие события</option>
+          {Object.entries(eventCategories).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+      </label>
+      <label>Дата с <input name="from" type="date" defaultValue={filters.from} /></label>
+      <label>Дата по <input name="to" type="date" defaultValue={filters.to} /></label>
+      <label>Пробег от, км <input name="minMileage" inputMode="numeric" pattern="[0-9]{1,7}" defaultValue={filters.minMileage} /></label>
+      <label>Пробег до, км <input name="maxMileage" inputMode="numeric" pattern="[0-9]{1,7}" defaultValue={filters.maxMileage} /></label>
+      <div className={styles.full}>
+        <button type="submit" className={styles.primary}>Применить</button>
+        <Link href={eventUrl(auto.id, auto.ownershipId)} className={styles.secondary}>Сбросить</Link>
+      </div>
+    </Form>
+  </Modal>;
 }
 
-function JournalRow({ event, auto }: { event: EventSummary; auto: OwnedAuto }) {
-  const Icon = event.categoryId in icons ? icons[event.categoryId as keyof typeof icons] : Ellipsis;
+function rowDestination(entry: JournalEntry, { id, ownershipId }: OwnedAuto) {
+  if (entry.kind === 'fuel') return { href: fuelUrl(id, ownershipId, { recordId: entry.id }), icon: Fuel, tone: 'fuel' };
+  if (entry.kind === 'expense') return { href: expensesUrl(id, ownershipId, { edit: entry.id }), icon: Coins, tone: 'expense' };
+  const icon = entry.categoryId && entry.categoryId in icons ? icons[entry.categoryId as keyof typeof icons] : Ellipsis;
+  return { href: eventUrl(id, ownershipId, '/' + entry.id), icon, tone: entry.categoryId ?? undefined };
+}
+
+function JournalRow({ entry, auto, returnTo }: { entry: JournalEntry; auto: OwnedAuto; returnTo: string }) {
+  const { href, icon: Icon, tone } = rowDestination(entry, auto);
   return <li>
-    <Link href={eventUrl(auto.id, auto.ownershipId, '/' + event.id)} className={styles.row}>
-      <span className={styles.icon} data-category={event.categoryId}><Icon size={20} aria-hidden="true" /></span>
+    <Link href={withQueryParam(href, 'returnTo', returnTo)} className={styles.row}>
+      <span className={styles.icon} data-category={tone}><Icon size={20} aria-hidden="true" /></span>
       <span className={styles.rowBody}>
-        <strong>{event.title}</strong>
+        <strong>{entry.title}</strong>
         <span className={styles.muted}>
-          <time dateTime={event.eventDate}>{formatShortDate(event.eventDate)}</time>
-          {event.mileage !== null && ' · ' + formatMileage(event.mileage)}
-          {event.historical && ' · До начала владения'}
+          <time dateTime={entry.date}>{formatShortDate(entry.date)}</time>
+          {entry.mileage !== null && ' · ' + formatMileage(entry.mileage)}
+          {entry.historical && ' · До начала владения'}
         </span>
       </span>
-      {event.workCost === null
+      {entry.amount === null
         ? <ChevronRight size={17} className={styles.muted} aria-hidden="true" />
-        : <strong className={styles.workCost}>{formatRubles(event.workCost)}</strong>}
+        : <strong className={styles.workCost}>{formatRubles(entry.amount)}</strong>}
     </Link>
   </li>;
 }
 
-export function JournalScreen({ auto, periods, events, filters, hasNext, filterError }: JournalScreenProps) {
-  const groups = new Map<string, EventSummary[]>();
-  for (const event of events) {
-    const key = event.eventDate.slice(0, 7);
+export function JournalScreen({ auto, periods, entries, filters, hasNext, filterError }: JournalScreenProps) {
+  const groups = new Map<string, JournalEntry[]>();
+  for (const entry of entries) {
+    const key = entry.date.slice(0, 7);
     const group = groups.get(key);
-    if (group) group.push(event);
-    else groups.set(key, [event]);
+    if (group) group.push(entry);
+    else groups.set(key, [entry]);
   }
   const filtered = Object.entries(filters).some(([key, value]) => key !== 'page' && value !== undefined && value !== '');
+  const returnTo = journalHref(auto, filters);
+  const activeChip = chips.some(({ id }) => id === filters.category) ? filters.category : 'more';
 
-  return <div className={styles.screen}>
-    <div className={styles.toolbar}>
-      <HistoryAuto auto={auto} periods={periods} mode="journal" />
-      {auto.status === 'active' && <Link className={styles.primary} href={eventUrl(auto.id, auto.ownershipId, '/new')}>
-        <Plus size={19} aria-hidden="true" /> Новая запись
-      </Link>}
+  return <>
+    <ScreenHeader title="Журнал" mark={false} wide action={<JournalFilters auto={auto} filters={filters} />} />
+    <div className={styles.screen}>
+      <HistoryAuto auto={auto} periods={periods} href={(id, ownershipId) => journalHref({ ...auto, id, ownershipId }, { ...filters, page: 1 })} />
+      <nav className={styles.chips} aria-label="Фильтр по категории">
+        {chips.map(({ id, label }) => <Link key={label} href={journalHref(auto, { ...filters, category: id, page: 1 })}
+          aria-current={activeChip === id ? 'page' : undefined}>
+          {label}
+        </Link>)}
+      </nav>
+      {filterError && <p className={styles.warning} role="alert">Проверьте категории, даты и пробег в фильтрах.</p>}
+      {entries.length ? [...groups].map(([key, group]) => <section key={key} className={styles.group}>
+        <h2>{formatMonth(key)}</h2>
+        <ul className={styles.rows}>{group.map((entry) => <JournalRow key={entry.kind + ':' + entry.id} entry={entry} auto={auto} returnTo={returnTo} />)}</ul>
+      </section>) : <section className={styles.panel}>
+        <h2>{filtered || filters.page > 1 ? 'Записи не найдены' : 'Журнал пока пуст'}</h2>
+        {filtered && <p className={styles.muted}>Измените фильтры, чтобы увидеть больше записей.</p>}
+      </section>}
+      <HistoryPagination page={filters.page} hasNext={hasNext} href={(page) => journalHref(auto, { ...filters, page })} />
     </div>
-    <JournalFilters {...{ auto, filters, filterError }} />
-    {filterError && <p className={styles.warning} role="alert">Проверьте диапазоны дат и пробега в фильтрах.</p>}
-    {events.length ? [...groups].map(([key, group]) => <section key={key} className={styles.group}>
-      <h2>{formatMonth(key)}</h2>
-      <ul className={styles.rows}>{group.map((event) => <JournalRow key={event.id} event={event} auto={auto} />)}</ul>
-    </section>) : <section className={styles.panel}>
-      <h2>{filtered || filters.page > 1 ? 'Записи не найдены' : 'Журнал пока пуст'}</h2>
-      <p className={styles.muted}>{filtered ? 'Измените фильтры, чтобы увидеть больше записей.'
-        : auto.status === 'active' && filters.page === 1 ? 'Добавьте работы, ремонт или другое событие.' : 'Записей на этой странице нет.'}</p>
-    </section>}
-    <HistoryPagination page={filters.page} hasNext={hasNext} href={(page) => journalHref(auto, { ...filters, page })} />
-  </div>;
+  </>;
 }

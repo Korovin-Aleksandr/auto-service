@@ -14,7 +14,6 @@
 }
 
 .panel h2,
-.quickActions h2,
 .archive h2,
 .empty h2 {
   font-size: 1.15rem;
@@ -67,65 +66,70 @@
 }
 
 .card {
+  position: relative;
   display: block;
   overflow: hidden;
   min-width: 0;
 }
 
-a.card:hover .cardTitle {
+.cardLink {
+  display: block;
+}
+
+.card:has(.cardLink:focus-visible) {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.cardLink:hover .cardTitle {
   color: var(--primary-ink);
 }
 
 .cover {
   display: grid;
   position: relative;
-  min-height: 8.5rem;
+  min-height: clamp(8.5rem, 32vw, 12rem);
   align-items: end;
   isolation: isolate;
   overflow: hidden;
   padding: 1rem;
   color: var(--on-header);
-  background: radial-gradient(ellipse at 86% 30%, #375985 0%, transparent 62%),
-    linear-gradient(132deg, var(--header-deep), var(--header));
+  background: var(--header);
 }
 
-.card[data-archived] {
-  border: 1px solid #8794a7;
-  background: #e9edf3;
-  box-shadow: 0 1px 5px rgb(22 38 63 / 7%);
+.coverImage {
+  z-index: -2;
+  object-fit: cover;
+  object-position: center 54%;
 }
 
-.card[data-archived] .cover {
-  background: linear-gradient(132deg, #303946, #586370);
+.card[data-archived] .coverImage {
+  filter: saturate(0.55);
 }
 
-.card[data-archived] .carMark {
-  color: #cbd2db;
-  opacity: 0.35;
+.cover[data-detailed] {
+  min-height: clamp(13rem, 58vw, 21rem);
+  padding-top: 6rem;
 }
 
-.card[data-archived] .cardTitle,
-.card[data-archived] .reading {
-  color: var(--muted);
-}
-
-a.card[data-archived]:hover .cardTitle {
-  color: var(--ink);
-}
-
-.cover:has(.coverTitle) {
-  min-height: clamp(11rem, 27vw, 14rem);
-  padding-top: 4.1rem;
-}
-
-.carMark {
+.cover[data-detailed]::before {
   position: absolute;
+  inset: 30% 0 0;
   z-index: -1;
-  right: 1.25rem;
-  top: 50%;
-  transform: translateY(-50%);
-  color: #a7c7ff;
-  opacity: 0.48;
+  background: linear-gradient(transparent, var(--header-deep) 87%);
+  content: '';
+}
+
+.settingsAction {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control);
+}
+
+.settingsAction:hover {
+  background: rgb(255 255 255 / 12%);
 }
 
 .coverAction {
@@ -138,6 +142,7 @@ a.card[data-archived]:hover .cardTitle {
   height: 44px;
   border-radius: var(--radius-control);
   background: rgb(20 29 41 / 65%);
+  color: var(--on-header);
 }
 
 .coverAction:hover {
@@ -152,7 +157,7 @@ a.card[data-archived]:hover .cardTitle {
   overflow-wrap: anywhere;
 }
 
-.coverTitle h1 {
+.coverTitle h2 {
   font-size: clamp(1.55rem, 5vw, 2.4rem);
   line-height: 1.15;
   margin-bottom: 0.35rem;
@@ -206,7 +211,6 @@ a.card[data-archived]:hover .cardTitle {
   font-variant-numeric: tabular-nums;
 }
 
-.reading,
 .metric,
 .achievements {
   display: flex;
@@ -214,29 +218,53 @@ a.card[data-archived]:hover .cardTitle {
   gap: 0.65rem;
 }
 
-.reading {
-  padding-top: 0.6rem;
+.specLine {
+  font-size: 0.85rem;
 }
 
-.reading > span,
-.metric > div {
+.readings {
   display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding-top: 0.6rem;
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--divider);
 }
 
-.reading small,
+.readings > div {
+  display: grid;
+  align-content: start;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 4px;
+  font-size: clamp(0.69rem, 2.9vw, 0.83rem);
+}
+
+.readings svg {
+  grid-row: span 2;
+  align-self: center;
+  color: var(--muted);
+}
+
+.readings dd {
+  grid-column: 2;
+  grid-row: 1;
+  font-weight: 720;
+}
+
+.readings dt,
 .metric small {
   color: var(--muted);
 }
 
-.metrics,
-.quickActionRow {
+.metric > div {
   display: grid;
-  min-width: 0;
-  gap: clamp(0.35rem, 2vw, 0.65rem);
 }
 
 .metrics {
+  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+  gap: clamp(0.35rem, 2vw, 0.65rem);
 }
 
 .metric {
@@ -257,8 +285,7 @@ a.card[data-archived]:hover .cardTitle {
   font-size: clamp(0.7rem, 3vw, 0.84rem);
 }
 
-.metricIcon,
-.quickAction span {
+.metricIcon {
   display: grid;
   place-items: center;
   flex: none;
@@ -269,65 +296,28 @@ a.card[data-archived]:hover .cardTitle {
   color: var(--primary-ink);
 }
 
-.metricIcon[data-tone='green'],
-.quickAction span[data-tone='green'] {
+.metricIcon[data-tone='green'] {
   background: var(--positive-surface);
   color: var(--positive-ink);
 }
 
-.metricIcon[data-tone='orange'],
-.quickAction span[data-tone='orange'] {
-  background: #fff1e0;
-  color: #934800;
+.metricIcon[data-tone='orange'] {
+  background: var(--amber-soft);
+  color: var(--amber-ink);
 }
 
-.quickAction span[data-tone='purple'] {
-  background: #efe7fc;
-  color: #6540a4;
+.achievementsLink {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  font-weight: 700;
 }
 
-a.metric:hover,
-a.quickAction:hover {
-  background: var(--surface-subtle);
-}
-
-.achievementsPanel {
-  min-height: clamp(11.25rem, 60vw, 13rem);
-  align-content: start;
-}
-
-.quickActions {
-  display: grid;
-  gap: 0.55rem;
-}
-
-.quickActionRow {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.quickAction {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 0.3rem;
-  min-width: 0;
-  min-height: 72px;
-  padding: 0.35rem 0.2rem;
-  border: 0;
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--shadow-card);
-  font-size: clamp(0.65rem, 2.8vw, 0.82rem);
-  font-weight: 650;
-}
-
-.quickAction:disabled {
-  color: var(--muted);
+.achievementsLink:hover {
+  color: var(--primary-ink);
 }
 
 .achievements svg {
-  color: #a85b0a;
+  color: var(--amber-ink);
 }
 
 .primary,
@@ -396,6 +386,30 @@ a.quickAction:hover {
 .description {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 639px) {
+  .overview .card {
+    margin: -14px -16px 0;
+    border-radius: 0;
+  }
+
+  .overview .cover {
+    padding-bottom: 30px;
+  }
+
+  .overview .cover::after {
+    position: absolute;
+    inset: auto 0 0;
+    height: 15px;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    background: var(--canvas);
+    content: '';
+  }
+
+  .overview {
+    row-gap: 12px;
+  }
 }
 
 @media (min-width: 41rem) {

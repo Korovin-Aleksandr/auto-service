@@ -5,22 +5,23 @@ import { autoIdSchema } from '@/entities/auto';
 import { eventUrl } from '@/entities/auto-event';
 import { readEvent } from '@/server/events/events';
 import { garageToday } from '@/server/garage/autos';
+import { localHref } from '@/shared/lib/local-href';
 import { PageLoader } from '@/shared/ui/page-loader';
 import { EventEditor, EventScreen } from '@/views/auto-history';
 
 import { historyNotFound, loadHistoryAuto } from '../../history-access';
 
 async function EventContent({ params, searchParams }: PageProps<'/garage/[autoId]/journal/[eventId]'>) {
-  const [{ autoId, eventId }, { ownershipId, edit }] = await Promise.all([params, searchParams]);
+  const [{ autoId, eventId }, { ownershipId, edit, returnTo }] = await Promise.all([params, searchParams]);
   const { item, scope } = await loadHistoryAuto(autoId, ownershipId);
   const id = autoIdSchema.safeParse(eventId);
   if (!id.success) notFound();
   const event = await readEvent(scope, item.startedAt, id.data).catch(historyNotFound);
   if (edit === '1') {
     if (item.status === 'ended') redirect(eventUrl(item.id, item.ownershipId, '/' + event.id));
-    return <EventEditor auto={item} event={event} today={garageToday()} />;
+    return <EventEditor auto={item} event={event} today={garageToday()} returnTo={localHref(returnTo)} />;
   }
-  return <EventScreen auto={item} event={event} />;
+  return <EventScreen auto={item} event={event} returnTo={localHref(returnTo)} />;
 }
 
 export default function EventPage(props: PageProps<'/garage/[autoId]/journal/[eventId]'>) {

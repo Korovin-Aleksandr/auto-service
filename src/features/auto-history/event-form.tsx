@@ -11,6 +11,7 @@ import {
   eventCategories, eventSchema, eventUrl, executionTypes, mainEventCategories, type EventDetails, type EventInput,
 } from '@/entities/auto-event';
 import { applyRequestError } from '@/shared/lib/form-errors';
+import { withQueryParam } from '@/shared/lib/local-href';
 import { sendJson } from '@/shared/lib/json-request';
 import { formatPriceInput } from '@/shared/lib/ruble-amount';
 import { Field, Submit } from '@/shared/ui/form-field';
@@ -39,9 +40,10 @@ type EventFormProps = {
   today: string;
   startedAt: string;
   event?: EventDetails;
+  returnTo?: string;
 };
 
-export function EventForm({ autoId, ownershipId, today, startedAt, event }: EventFormProps) {
+export function EventForm({ autoId, ownershipId, today, startedAt, event, returnTo }: EventFormProps) {
   const router = useRouter();
   const requestId = useRef<string | null>(null);
   const [message, setMessage] = useState('');
@@ -87,7 +89,7 @@ export function EventForm({ autoId, ownershipId, today, startedAt, event }: Even
         requestId.current = null;
         reset();
       }
-      router.replace(eventUrl(autoId, ownershipId, '/' + id));
+      router.replace(withQueryParam(eventUrl(autoId, ownershipId, '/' + id), 'returnTo', returnTo));
       router.refresh();
     } catch (error) {
       if (mileageConflict(error)) setConflict(reading);

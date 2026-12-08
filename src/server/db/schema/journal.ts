@@ -7,6 +7,7 @@ import type { EventCategoryId, EventItemType, EventSnapshot, ExecutionType } fro
 import type { MileageSource } from '@/entities/mileage';
 
 import { user } from './auth';
+import { fuelRecord } from './fuel';
 import { autoOwnership } from './garage';
 
 export const eventCategory = pgTable('event_categories', {
@@ -84,6 +85,7 @@ export const mileageRecord = pgTable('mileage_records', {
   ownershipId: uuid('ownership_id').notNull(),
   authorId: text('author_id').notNull(),
   eventId: uuid('event_id').unique(),
+  fuelRecordId: uuid('fuel_record_id').unique(),
   mileage: integer('mileage').notNull(),
   recordedAt: date('recorded_at').notNull(),
   source: text('source').$type<MileageSource>().notNull(),
@@ -102,12 +104,18 @@ export const mileageRecord = pgTable('mileage_records', {
     columns: [table.eventId, table.ownershipId, table.autoId, table.authorId],
     foreignColumns: [autoEvent.id, autoEvent.ownershipId, autoEvent.autoId, autoEvent.authorId],
   }).onDelete('cascade'),
+  foreignKey({
+    name: 'mileage_fuel_fk',
+    columns: [table.fuelRecordId, table.ownershipId, table.autoId, table.authorId],
+    foreignColumns: [fuelRecord.id, fuelRecord.ownershipId, fuelRecord.autoId, fuelRecord.authorId],
+  }).onDelete('cascade'),
   index('mileage_history_idx').on(table.ownershipId, table.recordedAt, table.createdAt, table.id),
   uniqueIndex('mileage_ownership_boundary_key').on(table.ownershipId, table.source)
     .where(sql`${table.source} in ('purchase', 'sale')`),
   check('mileage_value_check', sql`${table.mileage} between 0 and 9999999`),
   check('mileage_source_check', sql`
-    (${table.source} = 'event' and ${table.eventId} is not null)
-    or (${table.source} in ('manual', 'purchase', 'sale') and ${table.eventId} is null)
+    (${table.source} = 'event' and ${table.eventId} is not null and ${table.fuelRecordId} is null)
+    or (${table.source} = 'fuel' and ${table.fuelRecordId} is not null and ${table.eventId} is null)
+    or (${table.source} in ('manual', 'purchase', 'sale') and ${table.eventId} is null and ${table.fuelRecordId} is null)
   `),
 ]);

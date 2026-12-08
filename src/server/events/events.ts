@@ -44,7 +44,7 @@ const itemSelection = {
   description: eventItem.description,
 };
 
-function scopedEvents(scope: MileageScope, eventId?: string) {
+export function scopedEvents(scope: MileageScope, eventId?: string) {
   return and(
     eq(autoEvent.autoId, scope.autoId), eq(autoEvent.ownershipId, scope.ownershipId),
     eq(autoEvent.authorId, scope.userId), eventId ? eq(autoEvent.id, eventId) : undefined,

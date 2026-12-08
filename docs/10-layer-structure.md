@@ -40,21 +40,28 @@ src/
     layout.tsx
   views/
     auth/                # публичные auth-экраны (композиция AuthForm)
-    garage/              # GarageScreen, AutoScreen, AutoEditor, GarageNotFound, GarageLoadError
-    auto-history/        # страницы журнала, записи и истории одометра
+    garage/              # список, обзор, настройки и достижения автомобиля
+    auto-history/        # единый журнал, запись события и история одометра
+    statistics/          # вкладки, показатели, графики и истории статистики
+    expenses/, fuel/     # детали отдельных записей и композиция форм
     profile/             # ProfileScreen, AccountScreen (композиция features/profile + features/auth)
     admin/               # CatalogManager (композиция features/catalog)
   widgets/
-    private-shell/       # шапка, нижняя навигация, RefreshSession
+    private-shell/       # шапка по умолчанию, нижняя навигация, меню добавления, RefreshSession
+    history-navigation/  # контекст владения и пагинация
+    expense-breakdown/   # диаграмма расходов в статистике и на экране расходов
   features/
     auth/                # AuthForm, SignOut
-    auto/                # AutoForms (создание/редактирование), FinishForm, PrimaryButton
+    auto/                # AutoForms, FinishForm, PrimaryButton, копирование VIN
+    expenses/, fuel/     # формы и действия для расходов и заправок
     auto-history/        # формы событий и одометра, подтверждение удаления
     profile/             # ProfileNameForm, SessionSettings
     catalog/             # CatalogForm (админка справочника)
   entities/
     auto/                # VIN/поля автомобиля, схемы create/edit/finish, каталог, OwnedAuto
-    auto-event/          # схемы, категории и DTO журнала и ревизий
+    auto-event/          # схемы и DTO событий, единого журнала и ревизий
+    analytics/           # периоды, фильтры и DTO аналитики и статистики
+    expense/, fuel/      # категории, схемы, DTO и чистый расчёт топливных показателей
     mileage/             # схемы и DTO показаний одометра
     profile/             # editProfileSchema, ProfileDto
     session/             # auth-схемы (sign-up/sign-in/reset/change), AuthDto, AuthSessionDto
@@ -62,7 +69,8 @@ src/
     ui/
       form-field/        # Field, Submit — общий кит полей формы
       date-picker/       # контрол даты
-      screen-header/     # шапка экрана
+      screen-header/     # шапка экрана с правым слотом действия
+      modal/             # доступный диалог и нижняя панель
       page-loader/       # индикатор загрузки
     lib/
       calendar-date/     # календарная дата YYYY-MM-DD (zod-схема)
@@ -72,15 +80,17 @@ src/
   server/
     auth/                # Better Auth, сессии, ответы, email
     garage/              # доступ (garageActor), autos, catalog, profile, http-handlers
-    events/              # CRUD событий, работы и запчасти, ревизии
-    expenses/            # синхронизация стоимости работ с расходом
+    events/              # CRUD событий, ревизии и серверная агрегация единого журнала
+    analytics/           # агрегаты для API и экрана статистики
+    expenses/            # ручные расходы и синхронизация стоимости работ
+    fuel/                # история и мутации заправок
     mileage/             # история, проверка последовательности и синхронизация показаний
     db/                  # подключение, drizzle-схема
 ```
 
 ## Соглашения внутри слоёв
 
-- **Формы.** React Hook Form + `zodResolver`, единые `defaultValues`, `Controller` для управляемых контролов. Submit-обработчики — отдельные именованные функции, переданные через `handleSubmit(onSubmit)`; inline-функции только для простых действий. Общие поля — через `shared/ui/form-field`, отображение серверных ошибок — через `shared/lib/form-errors`.
+- **Формы.** React Hook Form + `zodResolver`, единые `defaultValues`, `Controller` для управляемых контролов. Submit-обработчики — отдельные именованные функции, переданные через `handleSubmit(onSubmit)`; inline-функции только для простых действий. Общие поля — через `shared/ui/form-field`, отображение серверных ошибок — через `shared/lib/form-errors`. Навигационные GET-фильтры остаются в представлении экрана, схемы параметров — в entities, проверка — на маршруте.
 - **Типы пропсов.** Объёмные типы пропсов объявляются отдельно от сигнатуры компонента (`type XProps = {...}`).
 - **Стили.** CSS Modules рядом с компонентом/слайсом, классы на дизайн-токенах из `globals.css`. Стили форм живут в feature-слайсах, стили композиции — в views. Дублирование базовых блоков (`.panel`, `.primary`) между модулями осознанно: слайсы независимы.
 - **Схемы валидации.** Нужны и клиенту, и серверу — поэтому в entities, без ORM и секретов. Серверная валидация повторяет клиентскую теми же схемами.

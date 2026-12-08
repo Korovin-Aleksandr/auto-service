@@ -1,10 +1,11 @@
 import 'server-only';
 
 import { and, desc, eq, lte, sql } from 'drizzle-orm';
+import type { SelectedFields } from 'drizzle-orm/pg-core';
 
-import type { CreateAuto, EditAuto, FinishOwnership, OwnedAuto } from '@/entities/auto';
+import type { CreateAuto, EditAuto, FinishOwnership, GarageAuto, OwnedAuto } from '@/entities/auto';
 import { getDb, type Transaction } from '@/server/db';
-import { auto, autoBrand, autoModel, autoOwnership, mileageRecord, user } from '@/server/db/schema';
+import { auto, autoBrand, autoEvent, autoModel, autoOwnership, expense, mileageRecord, user } from '@/server/db/schema';
 
 import { assertPurchaseSequence, mileageDescending, syncOwnershipMileage } from '@/server/mileage/store';
 
@@ -42,7 +43,7 @@ const ownedAutoSelection = {
   isPrimary: autoOwnership.isPrimary,
 };
 
-function ownedAutos() {
+function ownedAutos<Fields extends SelectedFields>(fields: Fields) {
   const db = getDb();
   const reading = db.select({
     mileage: mileageRecord.mileage, source: mileageRecord.source, recordedAt: mileageRecord.recordedAt,
@@ -52,6 +53,7 @@ function ownedAutos() {
   ))
     .orderBy(...mileageDescending).limit(1).as('latest_mileage');
   return db.select({
+    ...fields,
     ...ownedAutoSelection,
     currentMileage: { mileage: reading.mileage, source: reading.source, recordedAt: reading.recordedAt },
   })
@@ -68,27 +70,47 @@ function normalizeOwnedAuto<Row extends { currentMileage: OwnedAuto['currentMile
 }
 
 export async function listAutos(userId: string) {
-  const autos = await ownedAutos().where(eq(autoOwnership.userId, userId))
+  const autos = await ownedAutos({}).where(eq(autoOwnership.userId, userId))
     .orderBy(desc(autoOwnership.isPrimary), desc(autoOwnership.startedAt), desc(autoOwnership.createdAt));
   return autos.map(normalizeOwnedAuto);
 }
 
+export async function listGarageAutos(userId: string): Promise<GarageAuto[]> {
+  const items = await ownedAutos({
+    eventCount: sql<number>`(select count(*) from ${autoEvent}
+      where ${autoEvent.ownershipId} = ${autoOwnership.id}
+        and (${autoOwnership.endedAt} is null or ${autoEvent.eventDate} <= ${autoOwnership.endedAt}))`.mapWith(Number),
+    totalExpenses: sql<string>`(select coalesce(sum(${expense.amount}), 0)::text from ${expense}
+      where ${expense.ownershipId} = ${autoOwnership.id}
+        and (${autoOwnership.endedAt} is null or ${expense.expenseDate} <= ${autoOwnership.endedAt}))`,
+  }).where(eq(autoOwnership.userId, userId))
+    .orderBy(desc(autoOwnership.isPrimary), desc(autoOwnership.startedAt), desc(autoOwnership.createdAt));
+  return items.map(normalizeOwnedAuto);
+}
+
 export function listActiveAutoTargets(userId: string) {
-  return getDb().select({ id: autoOwnership.autoId, ownershipId: autoOwnership.id }).from(autoOwnership)
+  return getDb().select({ id: autoOwnership.autoId, ownershipId: autoOwnership.id, isPrimary: autoOwnership.isPrimary })
+    .from(autoOwnership)
     .where(and(eq(autoOwnership.userId, userId), eq(autoOwnership.status, 'active')))
     .orderBy(desc(autoOwnership.isPrimary), desc(autoOwnership.startedAt), desc(autoOwnership.createdAt));
 }
 
 export async function listOwnerships(userId: string, autoId: string) {
-  const periods = (await ownedAutos()
+  const periods = (await ownedAutos({})
     .where(and(eq(autoOwnership.userId, userId), eq(autoOwnership.autoId, autoId)))
     .orderBy(desc(autoOwnership.startedAt), desc(autoOwnership.createdAt))).map(normalizeOwnedAuto);
   if (!periods.length) throw inaccessible();
   return periods;
 }
 
+const moscowDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' });
+
+export function garageDate(date: Date) {
+  return moscowDate.format(date).padStart(10, '0');
+}
+
 export function garageToday() {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(new Date());
+  return garageDate(new Date());
 }
 
 function validateDate(value: string, field: 'startedAt' | 'endedAt', earliest = '0001-01-01') {

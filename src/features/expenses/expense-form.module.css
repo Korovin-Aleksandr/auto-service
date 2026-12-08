@@ -1,0 +1,24 @@
+.form,
+.fields {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.form {
+  padding: clamp(14px, 4vw, 22px);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.error {
+  color: var(--negative-ink);
+  font-size: 0.9rem;
+}
+
+@media (min-width: 540px) {
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

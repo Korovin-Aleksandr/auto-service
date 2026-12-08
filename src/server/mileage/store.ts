@@ -33,6 +33,7 @@ export function scopedMileage({ autoId, ownershipId, userId }: MileageScope) {
 
 export async function assertMileageSequence(
   tx: Transaction, scope: MileageScope, reading: ReadingOrder & { mileage: number }, confirmed?: boolean,
+  field: 'mileage' | 'odometer' = 'mileage',
 ) {
   if (confirmed) return;
 
@@ -51,38 +52,55 @@ export async function assertMileageSequence(
   if (neighbors.previous !== null && reading.mileage < neighbors.previous
     || neighbors.next !== null && reading.mileage > neighbors.next) {
     throw new GarageError(409, 'MILEAGE_CONFIRMATION_REQUIRED', 'Показание расходится с соседними записями.', {
-      mileage: ['Проверьте дату и пробег или подтвердите значение. При необходимости добавьте пояснение.'],
+      [field]: ['Проверьте дату и пробег или подтвердите значение. При необходимости добавьте пояснение.'],
     });
   }
 }
 
-export async function syncEventMileage(
-  tx: Transaction, scope: MileageScope, eventId: string,
-  snapshot: { eventDate: string; mileage: number | null }, confirmed?: boolean,
+type LinkedMileage = { source: 'event'; eventId: string } | { source: 'fuel'; fuelRecordId: string };
+
+async function syncLinkedMileage(
+  tx: Transaction, scope: MileageScope, link: LinkedMileage,
+  snapshot: { recordedAt: string; mileage: number | null }, confirmed?: boolean,
 ) {
-  const match = and(scopedMileage(scope), eq(mileageRecord.eventId, eventId));
+  const sourceMatch = link.source === 'event'
+    ? eq(mileageRecord.eventId, link.eventId) : eq(mileageRecord.fuelRecordId, link.fuelRecordId);
+  const match = and(scopedMileage(scope), sourceMatch);
   const [existing] = await tx.select().from(mileageRecord).where(match);
   if (snapshot.mileage === null) {
     if (existing) await tx.delete(mileageRecord).where(match);
     return;
   }
-  if (existing?.mileage === snapshot.mileage && existing.recordedAt === snapshot.eventDate) return;
+  if (existing?.mileage === snapshot.mileage && existing.recordedAt === snapshot.recordedAt) return;
 
   const reading = {
     id: existing?.id ?? randomUUID(),
-    recordedAt: snapshot.eventDate,
+    recordedAt: snapshot.recordedAt,
     mileage: snapshot.mileage,
     createdAt: existing?.createdAt ?? new Date(),
-    source: 'event' as const,
   };
-  await assertMileageSequence(tx, scope, reading, confirmed);
+  await assertMileageSequence(tx, scope, reading, confirmed, link.source === 'fuel' ? 'odometer' : 'mileage');
   if (existing) {
     await tx.update(mileageRecord).set({ mileage: reading.mileage, recordedAt: reading.recordedAt }).where(match);
   } else {
     await tx.insert(mileageRecord).values({
-      ...reading, eventId, autoId: scope.autoId, ownershipId: scope.ownershipId, authorId: scope.userId,
+      ...reading, ...link, autoId: scope.autoId, ownershipId: scope.ownershipId, authorId: scope.userId,
     });
   }
+}
+
+export function syncEventMileage(
+  tx: Transaction, scope: MileageScope, eventId: string,
+  { eventDate, mileage }: { eventDate: string; mileage: number | null }, confirmed?: boolean,
+) {
+  return syncLinkedMileage(tx, scope, { source: 'event', eventId }, { recordedAt: eventDate, mileage }, confirmed);
+}
+
+export function syncFuelMileage(
+  tx: Transaction, scope: MileageScope, fuelRecordId: string,
+  snapshot: { recordedAt: string; mileage: number | null }, confirmed?: boolean,
+) {
+  return syncLinkedMileage(tx, scope, { source: 'fuel', fuelRecordId }, snapshot, confirmed);
 }
 
 export async function assertPurchaseSequence(

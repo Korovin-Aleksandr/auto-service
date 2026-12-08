@@ -1,0 +1,102 @@
+'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Coins, Tag } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useRef, useState, useTransition, type FormEvent } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+
+import { expenseCategoryIds, expenseCategoryNames, expenseSchema, type ExpenseCategoryId, type ExpenseDto, type ExpenseInput } from '@/entities/expense';
+import { applyRequestError } from '@/shared/lib/form-errors';
+import { sendJson } from '@/shared/lib/json-request';
+import { formatPriceInput } from '@/shared/lib/ruble-amount';
+import { DatePicker } from '@/shared/ui/date-picker';
+import { Field, Submit } from '@/shared/ui/form-field';
+
+import styles from './expense-form.module.css';
+
+const manualCategoryIds = expenseCategoryIds.filter((id) => id !== 'fuel');
+
+type ExpenseFormProps = {
+  apiUrl: string;
+  successUrl: string;
+  today: string;
+  initialCategory?: ExpenseCategoryId;
+  record?: ExpenseDto;
+};
+
+export function ExpenseForm({ apiUrl, successUrl, today, initialCategory, record }: ExpenseFormProps) {
+  const router = useRouter();
+  const requestId = useRef<string | null>(null);
+  const submitting = useRef(false);
+  const [leaving, startTransition] = useTransition();
+  const [message, setMessage] = useState('');
+  const { control, register, handleSubmit, setError, clearErrors, formState } = useForm<ExpenseInput>({
+    resolver: zodResolver(expenseSchema, undefined, { raw: true }),
+    defaultValues: {
+      categoryId: record?.categoryId ?? (initialCategory && initialCategory !== 'fuel' ? initialCategory : 'other'),
+      title: record?.title ?? '',
+      amount: formatPriceInput(record?.amount ?? null).replace('.', ','),
+      expenseDate: record?.expenseDate ?? today,
+      description: record?.description ?? '',
+    },
+  });
+  const { errors, isDirty, isSubmitting } = formState;
+
+  async function onSubmit(values: ExpenseInput) {
+    if (submitting.current) return;
+    submitting.current = true;
+    setMessage('');
+    clearErrors();
+
+    try {
+      if (record) {
+        await sendJson(apiUrl, 'PATCH', { ...values, version: record.version });
+      } else {
+        requestId.current ??= crypto.randomUUID();
+        await sendJson(apiUrl, 'POST', { ...values, requestId: requestId.current });
+      }
+    } catch (error) {
+      submitting.current = false;
+      setMessage(applyRequestError(error, ['categoryId', 'title', 'amount', 'expenseDate', 'description'], setError));
+      return;
+    }
+
+    startTransition(() => {
+      router.replace(successUrl);
+      router.refresh();
+    });
+  }
+
+  function submitForm(event: FormEvent<HTMLFormElement>) {
+    void handleSubmit(onSubmit)(event);
+  }
+
+  return <form className={styles.form} noValidate onSubmit={submitForm}>
+    <Field label="Категория" error={errors.categoryId?.message} icon={<Tag size={18} />}>
+      {(props) => <select {...props} {...register('categoryId')} required>
+        {manualCategoryIds.map((id) => <option key={id} value={id}>{expenseCategoryNames[id]}</option>)}
+      </select>}
+    </Field>
+    <Field label="Название" error={errors.title?.message}>
+      {(props) => <input {...props} {...register('title')} maxLength={150} placeholder="Например, мойка автомобиля" required />}
+    </Field>
+    <div className={styles.fields}>
+      <Field label="Сумма, ₽" error={errors.amount?.message} icon={<Coins size={18} />}>
+        {(props) => <input {...props} {...register('amount')} inputMode="decimal" placeholder="0,00" required />}
+      </Field>
+      <Controller control={control} name="expenseDate" render={({ field, fieldState }) => (
+        <Field label="Дата расхода" error={fieldState.error?.message}>
+          {(props) => <DatePicker {...props} {...field} label="Дата расхода" max={today} required />}
+        </Field>
+      )} />
+    </div>
+    <Field label="Комментарий" error={errors.description?.message}>
+      {(props) => <textarea {...props} {...register('description')} maxLength={500} rows={3} placeholder="По желанию" />}
+    </Field>
+    {message && <p className={styles.error} role="alert">{message}</p>}
+    <Submit saving={isSubmitting || leaving} disabled={Boolean(record) && !isDirty}>
+      {record ? 'Сохранить изменения' : 'Сохранить расход'}
+    </Submit>
+  </form>;
+}

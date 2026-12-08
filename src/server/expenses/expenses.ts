@@ -1,0 +1,126 @@
+import 'server-only';
+
+import { and, desc, eq, gte, lte, sum } from 'drizzle-orm';
+
+import { eventUrl } from '@/entities/auto-event';
+import type { CreateExpense, EditExpense, ExpenseDto, ExpenseFilters, ExpenseListDto } from '@/entities/expense';
+import { fuelUrl } from '@/entities/fuel';
+import { getDb, type Transaction } from '@/server/db';
+import { expense, fuelRecord } from '@/server/db/schema';
+import { GarageError, inaccessible } from '@/server/garage/access';
+import { assertHistoryDate, lockHistoryPeriod, staleRecord } from '@/server/garage/history-access';
+import type { MileageScope } from '@/server/mileage/store';
+
+const pageSize = 25;
+const readSnapshot = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
+const expenseSelection = {
+  id: expense.id,
+  categoryId: expense.categoryId,
+  title: expense.title,
+  description: expense.description,
+  amount: expense.amount,
+  expenseDate: expense.expenseDate,
+  source: expense.source,
+  version: expense.version,
+};
+
+export function scopedExpenses(scope: MileageScope, expenseId?: string) {
+  return and(
+    eq(expense.ownershipId, scope.ownershipId),
+    eq(expense.autoId, scope.autoId),
+    eq(expense.authorId, scope.userId),
+    expenseId ? eq(expense.id, expenseId) : undefined,
+  );
+}
+
+function expenseSourceUrl(scope: MileageScope, eventId: string | null, fuelRecordId: string | null) {
+  if (eventId) return eventUrl(scope.autoId, scope.ownershipId, '/' + eventId);
+  if (fuelRecordId) return fuelUrl(scope.autoId, scope.ownershipId, { recordId: fuelRecordId });
+  return null;
+}
+
+function expenseFilterMatch(scope: MileageScope, { category, source, from, to }: ExpenseFilters) {
+  return and(
+    scopedExpenses(scope),
+    category ? eq(expense.categoryId, category) : undefined,
+    source ? eq(expense.source, source) : undefined,
+    from ? gte(expense.expenseDate, from) : undefined,
+    to ? lte(expense.expenseDate, to) : undefined,
+  );
+}
+
+export async function readExpensePage(tx: Transaction, scope: MileageScope, filters: ExpenseFilters) {
+  const rows = await tx.select({ ...expenseSelection, eventId: expense.eventId, fuelRecordId: fuelRecord.id })
+    .from(expense).leftJoin(fuelRecord, and(eq(fuelRecord.expenseId, expense.id), eq(expense.source, 'fuel')))
+    .where(expenseFilterMatch(scope, filters)).orderBy(desc(expense.expenseDate), desc(expense.createdAt), desc(expense.id))
+    .limit(pageSize + 1).offset((filters.page - 1) * pageSize);
+
+  const expenses: ExpenseDto[] = rows.slice(0, pageSize).map(({ eventId, fuelRecordId, ...row }) => ({
+    ...row,
+    sourceUrl: expenseSourceUrl(scope, eventId, fuelRecordId),
+  }));
+  return { expenses, hasNext: rows.length > pageSize };
+}
+
+export function listExpenses(scope: MileageScope, filters: ExpenseFilters): Promise<ExpenseListDto> {
+  return getDb().transaction(async (tx) => {
+    const page = await readExpensePage(tx, scope, filters);
+    const [total] = await tx.select({ amount: sum(expense.amount) }).from(expense).where(expenseFilterMatch(scope, filters));
+    return { ...page, totalAmount: total.amount ?? '0' };
+  }, readSnapshot);
+}
+
+export async function readManualExpense(scope: MileageScope, id: string): Promise<ExpenseDto> {
+  const [record] = await getDb().select(expenseSelection).from(expense)
+    .where(and(scopedExpenses(scope, id), eq(expense.source, 'manual')));
+  if (!record) throw inaccessible();
+  return { ...record, sourceUrl: null };
+}
+
+export function addExpense(scope: MileageScope, data: CreateExpense) {
+  return getDb().transaction(async (tx) => {
+    await lockHistoryPeriod(tx, scope);
+    const { requestId: id, ...values } = data;
+    const [existing] = await tx.select({ id: expense.id }).from(expense)
+      .where(and(scopedExpenses(scope, id), eq(expense.source, 'manual')));
+    if (existing) return existing;
+
+    assertHistoryDate(values.expenseDate, 'expenseDate');
+    const [created] = await tx.insert(expense).values({
+      ...values, id, source: 'manual', autoId: scope.autoId, ownershipId: scope.ownershipId, authorId: scope.userId,
+    }).onConflictDoNothing({ target: expense.id }).returning({ id: expense.id });
+    if (!created) throw staleRecord();
+    return created;
+  });
+}
+
+async function manualExpenseForWrite(tx: Transaction, scope: MileageScope, id: string, version: number) {
+  await lockHistoryPeriod(tx, scope);
+  const match = scopedExpenses(scope, id);
+  const [existing] = await tx.select({ source: expense.source, version: expense.version }).from(expense).where(match);
+  if (!existing) throw inaccessible();
+  if (existing.source !== 'manual') {
+    throw new GarageError(409, 'LINKED_EXPENSE', 'Измените или удалите расход через исходную запись.');
+  }
+  if (existing.version !== version) throw staleRecord();
+  return and(match, eq(expense.source, 'manual'), eq(expense.version, version));
+}
+
+export function editExpense(scope: MileageScope, id: string, data: EditExpense) {
+  return getDb().transaction(async (tx) => {
+    const { version, ...values } = data;
+    const match = await manualExpenseForWrite(tx, scope, id, version);
+    assertHistoryDate(values.expenseDate, 'expenseDate');
+    const [updated] = await tx.update(expense).set({ ...values, version: version + 1 })
+      .where(match).returning({ id: expense.id });
+    if (!updated) throw staleRecord();
+  });
+}
+
+export function removeExpense(scope: MileageScope, id: string, version: number) {
+  return getDb().transaction(async (tx) => {
+    const match = await manualExpenseForWrite(tx, scope, id, version);
+    const [removed] = await tx.delete(expense).where(match).returning({ id: expense.id });
+    if (!removed) throw staleRecord();
+  });
+}
