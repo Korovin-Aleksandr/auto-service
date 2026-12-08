@@ -14,7 +14,7 @@ type PrivateShellProps = {
 export function PrivateShell({ children, activeAutos }: PrivateShellProps) {
   return (
     <div className={styles.privateShell}>
-      <PrivateHeader />
+      <PrivateHeader activeAutos={activeAutos} />
       <RefreshSession />
       <main className={styles.content}>
         {children}

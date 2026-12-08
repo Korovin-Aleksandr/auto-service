@@ -87,8 +87,7 @@ export const eventVersionSchema = z.strictObject({ version });
 const queryMileage = z.string().regex(/^\d{1,7}$/, 'Введите пробег от 0 до 9 999 999 км.')
   .transform(Number).optional();
 
-export const eventFiltersSchema = z.strictObject({
-  category: category.or(z.literal('more')).optional(),
+const historyFiltersSchema = z.strictObject({
   from: calendarDateSchema.optional(),
   to: calendarDateSchema.optional(),
   minMileage: queryMileage,
@@ -101,6 +100,24 @@ export const eventFiltersSchema = z.strictObject({
   || filters.minMileage <= filters.maxMileage, {
   path: ['maxMileage'], error: 'Максимальный пробег меньше минимального.',
 });
+
+const eventFilterCategory = category.or(z.literal('more'));
+export const eventFiltersSchema = historyFiltersSchema.safeExtend({ category: eventFilterCategory.optional() });
+export const journalFiltersSchema = historyFiltersSchema.safeExtend({
+  category: eventFilterCategory.or(z.enum(['fuel', 'expenses'])).optional(),
+});
+
+export type JournalFilters = z.output<typeof journalFiltersSchema>;
+export type JournalEntry = {
+  id: string;
+  kind: 'event' | 'fuel' | 'expense';
+  categoryId: EventCategoryId | null;
+  title: string;
+  date: string;
+  mileage: number | null;
+  amount: number | null;
+  historical: boolean;
+};
 
 export const mainEventCategories = ['maintenance', 'repair', 'tuning'] as const;
 

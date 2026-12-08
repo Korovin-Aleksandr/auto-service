@@ -2,3 +2,4 @@ export { account, accountRelations, session, sessionRelations, user, userRelatio
 export { auto, autoBrand, autoModel, autoOwnership } from './garage';
 export { autoEvent, eventCategory, eventItem, eventRevision, mileageRecord } from './journal';
 export { expense } from './expenses';
+export { fuelRecord } from './fuel';

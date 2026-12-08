@@ -1,20 +1,22 @@
 import { formatDuration, intervalToDuration, parseISO } from 'date-fns';
 import { ru } from 'date-fns/locale';
 import {
-  CalendarDays, CarFront, ChevronLeft, ChevronRight, Coins, Fuel, Gauge, Info, Pencil, Plus, Trophy, Wrench,
+  CalendarDays, CarFront, ChevronLeft, ChevronRight, Coins, Ellipsis, Fuel, Gauge, Plus, Trophy, Wrench,
   type LucideIcon,
 } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 
-import type { CatalogItem, CatalogModel, OwnedAuto } from '@/entities/auto';
-import { eventUrl } from '@/entities/auto-event';
-import { mileageSources, mileageUrl } from '@/entities/mileage';
-import { AutoForms, PrimaryButton } from '@/features/auto';
+import { autoUrl, type CatalogItem, type CatalogModel, type GarageAuto, type OwnedAuto } from '@/entities/auto';
+import { autoFuelTypeNames, formatFuelConsumption, profileFuelType } from '@/entities/fuel';
+import { AutoForms, CopyVin, PrimaryButton } from '@/features/auto';
 import { formatRubles } from '@/shared/lib/ruble-amount';
+import { ScreenHeader } from '@/shared/ui/screen-header';
 
 import styles from './garage.module.css';
 
 const number = new Intl.NumberFormat('ru-RU');
+const engineVolume = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1 });
 const date = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeZone: 'Europe/Moscow' });
 
 function formatCalendarDate(value: string) {
@@ -26,66 +28,77 @@ function title(item: OwnedAuto) {
 }
 
 function ownershipLink(item: OwnedAuto) {
-  return '/garage/' + item.id + '?ownershipId=' + item.ownershipId;
+  return autoUrl(item.id, item.ownershipId);
 }
 
 function settingsLink(item: OwnedAuto) {
-  return `/garage/${item.id}/settings?ownershipId=${item.ownershipId}`;
+  return autoUrl(item.id, item.ownershipId, '/settings');
 }
 
 function mileage(item: OwnedAuto) {
-  const reading = item.currentMileage?.mileage ?? null;
-  if (reading === null) return 'Недостаточно данных';
-  return number.format(reading) + ' км';
+  return item.currentMileage ? number.format(item.currentMileage.mileage) + ' км' : '—';
 }
 
-function mileageSource(item: OwnedAuto) {
-  return item.currentMileage ? mileageSources[item.currentMileage.source] : 'Пробег';
+function fuelLabel(value: string | null) {
+  const id = profileFuelType(value);
+  return id ? autoFuelTypeNames[id] : value;
+}
+
+function AutoSpecs({ item }: { item: OwnedAuto }) {
+  const specs = [
+    item.productionYear,
+    item.engineVolume ? engineVolume.format(Number(item.engineVolume)) + ' л' : null,
+    fuelLabel(item.fuelType),
+    item.transmission,
+  ].filter(Boolean);
+  return specs.length > 0 && <p className={styles.specLine}>{specs.join(' · ')}</p>;
 }
 
 function AutoCover({ item, detailed = false }: { item: OwnedAuto; detailed?: boolean }) {
-  return <div className={styles.cover}>
-    <CarFront className={styles.carMark} size={86} strokeWidth={1.1} aria-hidden="true" />
-    <span className={item.status === 'active' ? styles.activeBadge : styles.archiveBadge}>
-      {item.status === 'ended' ? 'В архиве' : item.isPrimary ? 'Основной' : 'Активный'}
-    </span>
-    {detailed && <Link className={styles.coverAction} href={settingsLink(item)}
-      aria-label={item.status === 'active' ? 'Редактировать автомобиль' : 'Данные автомобиля'}
-      title={item.status === 'active' ? 'Редактировать автомобиль' : 'Данные автомобиля'}>
-      {item.status === 'active' ? <Pencil size={20} aria-hidden="true" /> : <Info size={20} aria-hidden="true" />}
-    </Link>}
-    {detailed && <div className={styles.coverTitle}>
-      <h1>{item.nickname || title(item)}</h1>
+  return <div className={styles.cover} data-detailed={detailed || undefined}>
+    <Image src="/auto-cover.webp" alt="" fill sizes={detailed ? '(max-width: 752px) 100vw, 720px'
+      : '(max-width: 640px) 100vw, 360px'} className={styles.coverImage} />
+    {detailed ? <div className={styles.coverTitle}>
+      <h2>{item.nickname || title(item)}</h2>
       {item.nickname && <p>{title(item)}</p>}
-      <p className={styles.vin}>VIN {item.vin}</p>
-    </div>}
+      <div className={styles.vin}>VIN: {item.vin} <CopyVin key={item.vin} vin={item.vin} /></div>
+      <AutoSpecs item={item} />
+    </div> : <span className={item.status === 'active' ? styles.activeBadge : styles.archiveBadge}>
+      {item.status === 'ended' ? 'В архиве' : item.isPrimary ? 'Основной' : 'Активный'}
+    </span>}
   </div>;
 }
 
-function AutoCard({ item }: { item: OwnedAuto }) {
-  return <Link href={ownershipLink(item)} className={styles.card} data-archived={item.status === 'ended' || undefined}>
-    <AutoCover item={item} />
-    <div className={styles.cardBody}>
-      <div className={styles.cardTitle}>
-        <h3>{item.nickname || title(item)}</h3>
-        <ChevronRight size={20} aria-hidden="true" />
+function AutoCard({ item }: { item: GarageAuto }) {
+  return <article className={styles.card} data-archived={item.status === 'ended' || undefined}>
+    <Link href={ownershipLink(item)} className={styles.cardLink}>
+      <AutoCover item={item} />
+      <div className={styles.cardBody}>
+        <div className={styles.cardTitle}>
+          <h3>{item.nickname || title(item)}</h3>
+          <ChevronRight size={20} aria-hidden="true" />
+        </div>
+        {item.nickname && <p>{title(item)}</p>}
+        <p className={styles.vin}>VIN: {item.vin}</p>
+        <AutoSpecs item={item} />
+        <dl className={styles.readings}>
+          <div><Gauge size={17} aria-hidden="true" /><dt>Пробег</dt><dd>{mileage(item)}</dd></div>
+          <div><Wrench size={17} aria-hidden="true" /><dt>События</dt><dd>{number.format(item.eventCount)}</dd></div>
+          <div><Coins size={17} aria-hidden="true" /><dt>Расходы</dt><dd>{formatRubles(BigInt(item.totalExpenses))}</dd></div>
+        </dl>
       </div>
-      {item.nickname && <p>{title(item)}</p>}
-      <p className={styles.vin}>VIN {item.vin}</p>
-      <div className={styles.reading}><Gauge size={18} aria-hidden="true" />
-        <span><strong>{mileage(item)}</strong><small>{mileageSource(item)}</small></span>
-      </div>
-    </div>
-  </Link>;
+    </Link>
+    <Link className={styles.coverAction} href={settingsLink(item)}
+      aria-label={`Настройки автомобиля ${item.nickname || title(item)}`}>
+      <Ellipsis size={20} aria-hidden="true" />
+    </Link>
+  </article>;
 }
 
-export function GarageScreen({ items }: { items: OwnedAuto[] }) {
+export function GarageScreen({ items }: { items: GarageAuto[] }) {
   const active = items.filter((item) => item.status === 'active');
   const archive = items.filter((item) => item.status === 'ended');
   return <div className={styles.page}>
-    <div className={styles.heading}>
-      <Link href="/garage/new" className={styles.primary}><Plus size={19} aria-hidden="true" />Добавить автомобиль</Link>
-    </div>
     {active.length ? <section className={styles.cards} aria-label="Активные автомобили">
       {active.map((item) => <AutoCard key={item.ownershipId} item={item} />)}
     </section> : <section className={styles.empty}>
@@ -97,6 +110,9 @@ export function GarageScreen({ items }: { items: OwnedAuto[] }) {
       <h2>Архив</h2>
       <div className={styles.cards}>{archive.map((item) => <AutoCard key={item.ownershipId} item={item} />)}</div>
     </section>}
+    <div className={styles.heading}>
+      <Link href="/garage/new" className={styles.primary}><Plus size={19} aria-hidden="true" />Добавить автомобиль</Link>
+    </div>
   </div>;
 }
 
@@ -116,68 +132,67 @@ type MetricProps = {
   value: string;
   icon: LucideIcon;
   tone?: 'green' | 'orange';
-  href?: string;
 };
 
-function AutoMetric({ label, value, icon: Icon, tone, href }: MetricProps) {
-  const content = <>
+function AutoMetric({ label, value, icon: Icon, tone }: MetricProps) {
+  return <div className={styles.metric}>
     <span className={styles.metricIcon} data-tone={tone}><Icon size={20} aria-hidden="true" /></span>
     <div><strong>{value}</strong><small>{label}</small></div>
-  </>;
-  return href ? <Link className={styles.metric} href={href}>{content}</Link>
-    : <div className={styles.metric}>{content}</div>;
+  </div>;
 }
-
-const unavailableActions = [
-  { label: 'Заправка', icon: Fuel, tone: 'green' },
-  { label: 'Расход', icon: Coins, tone: 'orange' },
-  { label: 'Пробег', icon: Gauge, tone: 'purple' },
-] as const;
 
 type AutoScreenProps = {
   item: OwnedAuto;
   today: string;
-  monthlyExpenses: bigint | null;
+  /** Whole kopecks as a decimal integer string. */
+  monthlyExpenses: string | null;
+  averageFuelConsumption: number | null;
 };
 
-export function AutoScreen({ item, today, monthlyExpenses }: AutoScreenProps) {
-  return <div className={styles.page}>
-    <div className={styles.card} data-archived={item.status === 'ended' || undefined}>
-      <AutoCover item={item} detailed />
-    </div>
-    <section className={styles.metrics} aria-label="Показатели автомобиля">
-      <AutoMetric label="Пробег" value={mileage(item)} icon={Gauge} href={mileageUrl(item.id, item.ownershipId)} />
-      <AutoMetric label="Владение" value={ownershipDuration(item.startedAt, item.endedAt ?? today)} icon={CalendarDays} />
-      <AutoMetric label="Средний расход" value="Недостаточно данных" icon={Fuel} tone="green" />
-      <AutoMetric label="Расходы за месяц"
-        value={monthlyExpenses === null ? 'Недостаточно данных' : formatRubles(monthlyExpenses)}
-        icon={Coins} tone="orange" />
-    </section>
-    <section className={`${styles.panel} ${styles.achievementsPanel}`}>
-      <h2 className={styles.achievements}><Trophy size={21} aria-hidden="true" />Мои ачивки</h2>
-    </section>
-    {item.status === 'active' && <section className={styles.quickActions}>
-      <h2>Быстрые действия</h2>
-      <div className={styles.quickActionRow}>
-        <Link href={eventUrl(item.id, item.ownershipId, '/new')} className={styles.quickAction}
-          aria-label="Добавить событие">
-          <span><Wrench size={22} aria-hidden="true" /></span>Событие
-        </Link>
-        {unavailableActions.map(({ label, icon: Icon, tone }) => (
-          <button key={label} type="button" className={styles.quickAction} disabled>
-            <span data-tone={tone}><Icon size={22} aria-hidden="true" /></span>{label}
-          </button>
-        ))}
+export function AutoScreen({ item, today, monthlyExpenses, averageFuelConsumption }: AutoScreenProps) {
+  return <>
+    <ScreenHeader title={item.nickname || title(item)} backHref="/garage?list=1" action={
+      <Link className={styles.settingsAction} href={settingsLink(item)} aria-label="Настройки автомобиля">
+        <Ellipsis size={23} aria-hidden="true" />
+      </Link>
+    } />
+    <div className={`${styles.page} ${styles.overview}`}>
+      <div className={styles.card} data-archived={item.status === 'ended' || undefined}>
+        <AutoCover item={item} detailed />
       </div>
-    </section>}
-  </div>;
+      <section className={styles.metrics} aria-label="Показатели автомобиля">
+        <AutoMetric label="Пробег" value={mileage(item)} icon={Gauge} />
+        <AutoMetric label="Владение" value={ownershipDuration(item.startedAt, item.endedAt ?? today)} icon={CalendarDays} />
+        <AutoMetric label="Расчётный средний расход"
+          value={averageFuelConsumption === null ? '—' : formatFuelConsumption(averageFuelConsumption)}
+          icon={Fuel} tone="green" />
+        <AutoMetric label="Расходы за месяц"
+          value={monthlyExpenses === null ? '—' : formatRubles(BigInt(monthlyExpenses))} icon={Coins} tone="orange" />
+      </section>
+      <Link className={`${styles.panel} ${styles.achievementsLink}`}
+        href={autoUrl(item.id, item.ownershipId, '/achievements')}>
+        <span className={styles.achievements}><Trophy size={21} aria-hidden="true" />Мои достижения</span>
+        <ChevronRight size={19} aria-hidden="true" />
+      </Link>
+    </div>
+  </>;
+}
+
+export function AchievementsScreen({ item }: { item: OwnedAuto }) {
+  return <>
+    <ScreenHeader title="Достижения" backHref={ownershipLink(item)} />
+    <section className={styles.empty}>
+      <Trophy size={36} aria-hidden="true" />
+      <h2>Пока нет достижений</h2>
+    </section>
+  </>;
 }
 
 export function ArchivedAutoDetails({ item }: { item: OwnedAuto }) {
   const specs = [
     ['Марка и модель', title(item)], ['VIN', item.vin], ['Поколение', item.generation], ['Год выпуска', item.productionYear],
     ['Код двигателя', item.engineCode], ['Объём двигателя', item.engineVolume ? item.engineVolume + ' л' : null],
-    ['Мощность', item.horsepower ? item.horsepower + ' л. с.' : null], ['Топливо', item.fuelType],
+    ['Мощность', item.horsepower ? item.horsepower + ' л. с.' : null], ['Топливо', fuelLabel(item.fuelType)],
     ['Коробка передач', item.transmission], ['Привод', item.driveType], ['Кузов', item.bodyType], ['Цвет', item.color],
   ];
   return <div className={styles.page}>
@@ -214,7 +229,7 @@ type AutoEditorProps = {
 
 export function AutoEditor({ item, brands, models, today, supportEmail }: AutoEditorProps) {
   return <div className={styles.page}>
-    <BackLink href={item ? ownershipLink(item) : '/garage'}>{item ? 'К автомобилю' : 'Мой гараж'}</BackLink>
+    <BackLink href={item ? ownershipLink(item) : '/garage?list=1'}>{item ? 'К автомобилю' : 'Мой гараж'}</BackLink>
     <div className={styles.editorHeading}>
       <h1>{item ? 'Настройки автомобиля' : 'Добавить автомобиль'}</h1>
       {item && !item.isPrimary && <PrimaryButton id={item.id} />}
@@ -226,6 +241,6 @@ export function AutoEditor({ item, brands, models, today, supportEmail }: AutoEd
 export function GarageNotFound() {
   return <section className={styles.panel}>
     <h1>Автомобиль не найден</h1>
-    <BackLink href="/garage">Мой гараж</BackLink>
+    <BackLink href="/garage?list=1">Мой гараж</BackLink>
   </section>;
 }

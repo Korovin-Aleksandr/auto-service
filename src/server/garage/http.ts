@@ -25,7 +25,7 @@ export async function handleGarageRequest(request: Request, action: (actor: Gara
   } catch (error) {
     if (error instanceof GarageError) {
       return authJson({
-        code: error.code, message: error.message, fieldErrors: error.fieldErrors,
+        code: error.code, message: error.message, fieldErrors: error.fieldErrors, details: error.details,
       }, { status: error.status });
     }
     console.error('[garage] Ошибка обработки запроса.');

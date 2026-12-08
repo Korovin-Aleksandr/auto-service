@@ -10,19 +10,37 @@
 }
 
 .content {
-  width: min(100%, 752px);
   position: relative;
   flex: 1;
   display: grid;
+  grid-template-columns: minmax(16px, 1fr) minmax(0, 720px) minmax(16px, 1fr);
   align-content: start;
-  gap: 14px;
-  margin: -20px auto 0;
-  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-  padding: 18px 16px 24px;
+  gap: 14px 0;
+  padding: 16px 0 24px;
   background: var(--canvas);
 }
 
+.content > * {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.content > header {
+  grid-column: 1 / -1;
+  margin-top: -16px;
+  padding-bottom: 17px;
+}
+
+.privateShell > header ~ .content {
+  width: min(100%, 752px);
+  margin: -20px auto 0;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+}
+
 .tabs {
+  --tab-height: 52px;
+  --tabs-padding-bottom: max(5px, env(safe-area-inset-bottom));
+  --modal-bottom: calc(var(--tab-height) + 6px + var(--tabs-padding-bottom));
   position: sticky;
   bottom: 0;
   z-index: 1;
@@ -33,13 +51,13 @@
   align-items: center;
   gap: clamp(4px, 2vw, 16px);
   border-top: 1px solid var(--divider);
-  padding: 5px 16px max(5px, env(safe-area-inset-bottom));
+  padding: 5px 8px var(--tabs-padding-bottom);
   background: var(--surface);
 }
 
 .tab {
   display: grid;
-  min-height: 52px;
+  min-height: var(--tab-height);
   justify-items: center;
   align-content: center;
   gap: 2px;
@@ -84,10 +102,47 @@
   cursor: default;
 }
 
-@media (min-width: 640px) {
-  .content {
-    margin-top: -26px;
-    padding-top: 22px;
-    background: transparent;
-  }
+.recordOptions {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+
+.recordOption {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px;
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}
+
+.recordOption:hover {
+  background: var(--primary-soft);
+}
+
+.recordOption small {
+  display: block;
+  color: var(--muted);
+}
+
+.recordIcon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius-control);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.recordIcon[data-tone='green'] {
+  background: var(--positive-surface);
+  color: var(--positive-ink);
+}
+
+.recordIcon[data-tone='amber'] {
+  background: var(--amber-soft);
+  color: var(--amber-ink);
 }

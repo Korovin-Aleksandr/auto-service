@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { autoFuelTypeIds, profileFuelType } from '@/entities/fuel/@x/auto';
+import type { MileageSource } from '@/entities/mileage/@x/auto';
 import { calendarDateSchema } from '@/shared/lib/calendar-date';
 import { rubleAmountSchema } from '@/shared/lib/ruble-amount';
 
@@ -35,7 +37,7 @@ const fields = {
   engineCode: textField(50),
   engineVolume: decimalField(99.99, 2),
   horsepower: wholeNumber(1, 9999),
-  fuelType: textField(50),
+  fuelType: z.string().transform(profileFuelType).pipe(z.enum(autoFuelTypeIds, { error: 'Выберите топливо автомобиля.' })),
   transmission: textField(50),
   driveType: textField(50),
   bodyType: textField(50),
@@ -101,9 +103,19 @@ export type OwnedAuto = {
   currentMileage: {
     mileage: number;
     recordedAt: string;
-    source: 'manual' | 'event' | 'purchase' | 'sale';
+    source: MileageSource;
   } | null;
 };
+
+export type GarageAuto = OwnedAuto & {
+  eventCount: number;
+  /** Whole kopecks as a decimal integer string. */
+  totalExpenses: string;
+};
+
+export function autoUrl(autoId: string, ownershipId: string, screen = '') {
+  return `/garage/${autoId}${screen}?ownershipId=${ownershipId}`;
+}
 
 export const catalogNameSchema = z.string().trim().min(1, 'Введите название.').max(80)
   .refine((name) => /[\p{L}\p{N}]/u.test(name), 'Название должно содержать букву или цифру.');

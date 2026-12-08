@@ -32,7 +32,7 @@ export async function lockHistoryPeriod(tx: Transaction, scope: MileageScope) {
   }
 }
 
-export function assertHistoryDate(value: string, field: 'eventDate' | 'recordedAt') {
+export function assertHistoryDate(value: string, field: 'eventDate' | 'recordedAt' | 'expenseDate') {
   if (value > garageToday()) {
     throw new GarageError(400, 'VALIDATION_ERROR', 'Проверьте дату.', {
       [field]: ['Укажите дату не позднее сегодняшней.'],

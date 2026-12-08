@@ -1,0 +1,29 @@
+.screen {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.details {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  overflow-wrap: anywhere;
+}
+
+.details dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 12px;
+}
+
+.details dt {
+  color: var(--muted);
+}
+
+.details p {
+  white-space: pre-wrap;
+}

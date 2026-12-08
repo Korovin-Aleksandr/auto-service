@@ -1,0 +1,60 @@
+.context {
+  display: grid;
+  align-self: center;
+  min-width: 0;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.context summary {
+  cursor: pointer;
+}
+
+.archive {
+  justify-self: start;
+  border-radius: 999px;
+  padding: 3px 8px;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.periods {
+  list-style: none;
+}
+
+.periods a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--primary-ink);
+}
+
+.periods a[aria-current] {
+  font-weight: 700;
+}
+
+.pagination {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pageLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--primary-ink);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.pageLink:hover {
+  background: var(--primary-soft);
+}

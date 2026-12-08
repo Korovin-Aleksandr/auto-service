@@ -11,6 +11,7 @@ import {
   autoIdSchema, createAutoSchema, finishOwnershipSchema, formatPriceInput,
   type AutoInput, type CatalogItem, type CatalogModel, type OwnedAuto,
 } from '@/entities/auto';
+import { autoFuelTypeIds, autoFuelTypeNames, profileFuelType } from '@/entities/fuel';
 import { applyRequestError } from '@/shared/lib/form-errors';
 import { RequestError, sendJson } from '@/shared/lib/json-request';
 import { DatePicker } from '@/shared/ui/date-picker';
@@ -28,7 +29,7 @@ const autoFields = Object.keys(blank).filter((key): key is keyof AutoInput => Ob
 const detailFields = [
   ['generation', 'Поколение'], ['productionYear', 'Год выпуска', 'numeric'], ['engineCode', 'Код двигателя'],
   ['engineVolume', 'Объём двигателя, л', 'decimal'], ['horsepower', 'Мощность, л. с.', 'numeric'],
-  ['fuelType', 'Топливо'], ['transmission', 'Коробка передач'], ['driveType', 'Привод'],
+  ['transmission', 'Коробка передач'], ['driveType', 'Привод'],
   ['bodyType', 'Кузов'], ['color', 'Цвет'],
 ] as const;
 
@@ -53,6 +54,7 @@ export function AutoForms({ item, brands, models, today, supportEmail }: AutoFor
     brandId: item.brandId,
     modelId: item.modelId,
     nickname: item.nickname ?? '',
+    fuelType: profileFuelType(item.fuelType) ?? '',
     description: item.description ?? '',
     startedAt: item.startedAt,
     purchaseMileage: item.purchaseMileage?.toString() ?? '',
@@ -128,7 +130,7 @@ export function AutoForms({ item, brands, models, today, supportEmail }: AutoFor
   }
 
   function handleInvalid(invalid: FieldErrors<AutoInput>) {
-    if (detailFields.some(([key]) => invalid[key])) setShowCharacteristics(true);
+    if (invalid.fuelType || detailFields.some(([key]) => invalid[key])) setShowCharacteristics(true);
   }
 
   const submitAuto = (stay: boolean) => handleSubmit((values) => saveAuto(values, stay), handleInvalid);
@@ -169,6 +171,12 @@ export function AutoForms({ item, brands, models, today, supportEmail }: AutoFor
             >
               <summary>Характеристики</summary>
               <div className={styles.grid}>
+                <Field label="Топливо" error={errors.fuelType?.message}>
+                  {(props) => <select {...props} {...register('fuelType')} required>
+                    <option value="">Выберите топливо</option>
+                    {autoFuelTypeIds.map((id) => <option key={id} value={id}>{autoFuelTypeNames[id]}</option>)}
+                  </select>}
+                </Field>
                 {detailFields.map(([name, label, inputMode]) => field(name, label, { inputMode }))}
               </div>
             </details>

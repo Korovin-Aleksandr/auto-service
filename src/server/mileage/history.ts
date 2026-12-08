@@ -1,9 +1,9 @@
 import 'server-only';
 
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, gte, lte, sql } from 'drizzle-orm';
 
 import type { CreateMileage, EditMileage, MileageReading } from '@/entities/mileage';
-import { getDb } from '@/server/db';
+import { getDb, type Transaction } from '@/server/db';
 import { mileageRecord } from '@/server/db/schema';
 import { inaccessible } from '@/server/garage/access';
 import { assertHistoryDate, lockHistoryPeriod, staleRecord } from '@/server/garage/history-access';
@@ -12,10 +12,18 @@ import { assertMileageSequence, mileageAscending, mileageDescending, scopedMilea
 
 const pageSize = 25;
 
-export async function listMileage(scope: MileageScope, page: number, recordId?: string) {
-  const history = getDb().select({
+type MileageHistoryQuery = { page: number; recordId?: string; from?: string; to?: string };
+
+export function listMileage(scope: MileageScope, page: number, recordId?: string) {
+  return readMileagePage(getDb(), scope, { page, recordId });
+}
+
+export async function readMileagePage(db: Pick<Transaction, 'select'>, scope: MileageScope, query: MileageHistoryQuery) {
+  const { page, recordId, from, to } = query;
+  const history = db.select({
     id: mileageRecord.id,
     eventId: mileageRecord.eventId,
+    fuelRecordId: mileageRecord.fuelRecordId,
     mileage: mileageRecord.mileage,
     recordedAt: mileageRecord.recordedAt,
     createdAt: mileageRecord.createdAt,
@@ -27,12 +35,17 @@ export async function listMileage(scope: MileageScope, page: number, recordId?: 
       over (order by ${sql.join(mileageAscending, sql`, `)}), false)`.as('lower_than_previous'),
   }).from(mileageRecord).where(scopedMileage(scope)).as('history');
 
-  const rows = await getDb().select().from(history).where(recordId ? eq(history.id, recordId) : undefined)
+  const rows = await db.select().from(history).where(and(
+    recordId ? eq(history.id, recordId) : undefined,
+    from ? gte(history.recordedAt, from) : undefined,
+    to ? lte(history.recordedAt, to) : undefined,
+  ))
     .orderBy(history.ordering).limit(pageSize + 1).offset(recordId ? 0 : (page - 1) * pageSize);
 
   const readings: MileageReading[] = rows.slice(0, pageSize).map((row) => ({
     id: row.id,
     eventId: row.eventId,
+    fuelRecordId: row.fuelRecordId,
     mileage: row.mileage,
     recordedAt: row.recordedAt,
     createdAt: row.createdAt.toISOString(),
