@@ -43,6 +43,13 @@
       "when": 1796627800391,
       "tag": "0005_stage4_expenses_fuel",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796803045902,
+      "tag": "0006_attachments",
+      "breakpoints": true
     }
   ]
 }

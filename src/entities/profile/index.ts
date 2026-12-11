@@ -8,6 +8,7 @@ export type ProfileDto = {
   name: string;
   email: string;
   image: string | null;
+  hasAvatar: boolean;
   createdAt: string;
   activeCount: number;
   archiveCount: number;

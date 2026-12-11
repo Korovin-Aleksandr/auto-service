@@ -5,6 +5,7 @@ import { and, desc, eq, gte, lte, sum } from 'drizzle-orm';
 import { eventUrl } from '@/entities/auto-event';
 import type { CreateExpense, EditExpense, ExpenseDto, ExpenseFilters, ExpenseListDto } from '@/entities/expense';
 import { fuelUrl } from '@/entities/fuel';
+import { getRecordAttachmentKeys, removeStorageKeys } from '@/server/attachments/service';
 import { getDb, type Transaction } from '@/server/db';
 import { expense, fuelRecord } from '@/server/db/schema';
 import { GarageError, inaccessible } from '@/server/garage/access';
@@ -117,10 +118,13 @@ export function editExpense(scope: MileageScope, id: string, data: EditExpense) 
   });
 }
 
-export function removeExpense(scope: MileageScope, id: string, version: number) {
-  return getDb().transaction(async (tx) => {
+export async function removeExpense(scope: MileageScope, id: string, version: number) {
+  const keys = await getDb().transaction(async (tx) => {
     const match = await manualExpenseForWrite(tx, scope, id, version);
+    const attachmentKeys = await getRecordAttachmentKeys(tx, { expenseId: id });
     const [removed] = await tx.delete(expense).where(match).returning({ id: expense.id });
     if (!removed) throw staleRecord();
+    return attachmentKeys;
   });
+  await removeStorageKeys(keys);
 }

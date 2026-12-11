@@ -19,7 +19,7 @@
 - Направление — только вниз: `app → views → widgets → features → entities → shared`.
 - `server/` стоит особняком: его импортируют только `app/` (страницы, layouts, route handlers). Views, widgets, features, entities, shared не импортируют `server/` ни в runtime, ни для типов — DTO и типы домена живут в entities.
 - Server в обратную сторону импортирует только entities и shared (схемы, DTO, чистые функции) — не features/views/widgets.
-- Слайсы одного слоя напрямую не связаны. Композиция — на слой выше (features собираются в views, views в app). Исключение: `views/profile/account-screen` собирает `features/auth` + `features/profile` — допустимо, так как композиция происходит на уровне view.
+- Слайсы одного слоя напрямую не связаны. Композиция — на слой выше (features собираются в views, views в app). Примеры допустимой композиции на уровне view: `views/profile/account-screen` собирает `features/auth` + `features/profile`, а клиентские композиторы `*-editor-form.tsx` в `views/garage`, `views/auto-history`, `views/fuel` и `views/expenses` связывают формы с `features/attachments`.
 - Импорт только через публичный API слайса (`index.ts`), не из внутренностей. Внутри слайса — относительные импорты.
 - `shared` не знает о бизнес-слайсах.
 
@@ -51,6 +51,7 @@ src/
     history-navigation/  # контекст владения и пагинация
     expense-breakdown/   # диаграмма расходов в статистике и на экране расходов
   features/
+    attachments/         # AttachmentList, AvatarUpload, StagedCoverField, StagedAttachmentsField, ImageCropModal
     auth/                # AuthForm, SignOut
     auto/                # AutoForms, FinishForm, PrimaryButton, копирование VIN
     expenses/, fuel/     # формы и действия для расходов и заправок
@@ -58,6 +59,7 @@ src/
     profile/             # ProfileNameForm, SessionSettings
     catalog/             # CatalogForm (админка справочника)
   entities/
+    attachment/          # типы, квоты, URL-генераторы, Zod-схемы crop/DTO/фильтров
     auto/                # VIN/поля автомобиля, схемы create/edit/finish, каталог, OwnedAuto
     auto-event/          # схемы и DTO событий, единого журнала и ревизий
     analytics/           # периоды, фильтры и DTO аналитики и статистики
@@ -74,10 +76,11 @@ src/
       page-loader/       # индикатор загрузки
     lib/
       calendar-date/     # календарная дата YYYY-MM-DD (zod-схема)
-      json-request/      # fetch-обёртка sendJson + RequestError
+      json-request/      # fetch-обёртки sendJson/sendForm + RequestError
       form-errors/       # applyRequestError для RHF
       ruble-amount/      # валидация суммы и форматирование рублей
   server/
+    attachments/         # S3 (RustFS), обработка изображений (sharp), лимитер, сервис и http-handlers
     auth/                # Better Auth, сессии, ответы, email
     garage/              # доступ (garageActor), autos, catalog, profile, http-handlers
     events/              # CRUD событий, ревизии и серверная агрегация единого журнала

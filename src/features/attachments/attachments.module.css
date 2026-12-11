@@ -1,0 +1,344 @@
+.primaryButton,
+.secondaryButton,
+.dangerButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: var(--radius-control);
+  border: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primaryButton {
+  background: var(--primary);
+  color: #fff;
+}
+
+.secondaryButton {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+
+.dangerButton {
+  background: transparent;
+  color: var(--negative-ink);
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled,
+.dangerButton:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.error {
+  margin: 8px 0 0;
+  color: var(--negative-ink);
+  font-size: 0.875rem;
+}
+
+.quota {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* Кадрирование */
+.cropDialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: rgba(15, 23, 42, 0.72);
+}
+
+.cropDialog::backdrop {
+  background: transparent;
+}
+
+.cropBody {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 16px;
+  gap: 12px;
+  color: #fff;
+}
+
+.cropTitle {
+  margin: 0;
+  font-size: 1.1rem;
+  text-align: center;
+}
+
+.cropArea {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+  border-radius: 16px;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.zoomRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.9rem;
+}
+
+.zoomRow input {
+  flex: 1;
+  accent-color: var(--primary);
+}
+
+.cropActions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.cropError {
+  margin: 0;
+  color: #fecaca;
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+/* Аватар */
+.avatarBlock {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.avatarPreview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--surface-subtle);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.avatarPreview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatarActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Вложения записей */
+.uploader {
+  display: grid;
+  gap: 12px;
+}
+
+.attachmentList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attachmentItem {
+  position: relative;
+}
+
+.thumbButton {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface-subtle);
+  cursor: zoom-in;
+}
+
+.thumbButton img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fileLink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  color: inherit;
+  text-decoration: none;
+  font-size: 0.875rem;
+  word-break: break-all;
+}
+
+.fileLink small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.removeButton {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  padding: 6px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.65);
+  color: #fff;
+  cursor: pointer;
+}
+
+.attachmentItem:has(.fileLink) .removeButton {
+  position: static;
+  margin-top: 4px;
+  background: var(--surface-subtle);
+  color: var(--negative-ink);
+}
+
+.uploadRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.typeSelect {
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  font: inherit;
+  background: #fff;
+}
+
+/* Просмотр фото */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  margin: 0;
+  padding: 16px;
+  border: none;
+  background: rgba(15, 23, 42, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lightbox:not([open]) {
+  display: none;
+}
+
+.lightbox::backdrop {
+  background: transparent;
+}
+
+.lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.lightboxClose {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  padding: 8px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  cursor: pointer;
+}
+
+/* Фото автомобиля в форме редактирования */
+.coverField {
+  display: grid;
+  gap: 12px;
+}
+
+.coverPreview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.coverPreview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.coverPlaceholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.coverFieldActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+@media (min-width: 640px) {
+  .cropBody {
+    height: auto;
+    margin: auto;
+    background: #0f172a;
+    border-radius: 20px;
+  }
+
+  .cropDialog {
+    background: rgba(15, 23, 42, 0.6);
+  }
+
+  .cropArea {
+    height: 380px;
+    flex: none;
+  }
+}

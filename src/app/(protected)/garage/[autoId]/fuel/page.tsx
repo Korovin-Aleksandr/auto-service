@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { analyticsPeriodSchema, statisticsUrl } from '@/entities/analytics';
 import { autoIdSchema } from '@/entities/auto';
 import { fuelFiltersSchema } from '@/entities/fuel';
+import { listAttachments } from '@/server/attachments/service';
 import { readFuelRecord } from '@/server/fuel/history';
 import { garageDate } from '@/server/garage/autos';
 import { localHref } from '@/shared/lib/local-href';
@@ -26,10 +27,11 @@ async function FuelContent({ params, searchParams }: PageProps<'/garage/[autoId]
       const id = autoIdSchema.optional().safeParse(search.edit);
       if (!id.success) notFound();
       const record = id.data ? await readFuelRecord(scope, id.data).catch(historyNotFound) : undefined;
+      const attachments = record ? await listAttachments(scope, { fuelRecordId: record.id }) : undefined;
       const now = new Date();
       const today = garageDate(now);
       const initialTime = record?.refueledAt ?? now.toISOString();
-      return <FuelEditor {...{ auto, returnTo, today, record, initialTime }} statistics={statistics} />;
+      return <FuelEditor {...{ auto, returnTo, today, record, attachments, initialTime }} statistics={statistics} />;
     }
   }
 
@@ -37,8 +39,9 @@ async function FuelContent({ params, searchParams }: PageProps<'/garage/[autoId]
     const id = autoIdSchema.safeParse(search.recordId);
     if (!id.success) notFound();
     const record = await readFuelRecord(scope, id.data).catch(historyNotFound);
+    const attachments = await listAttachments(scope, { fuelRecordId: record.id });
     const result = fuelResults.find((key) => key === search.result);
-    return <FuelDetails {...{ auto, returnTo, record, result }} />;
+    return <FuelDetails {...{ auto, returnTo, record, result, attachments }} />;
   }
 
   return redirect(statistics);

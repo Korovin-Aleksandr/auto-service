@@ -34,3 +34,16 @@ export async function sendJson(url: string, method: 'POST' | 'PATCH' | 'PUT' | '
   }
   return result;
 }
+
+export async function sendForm(url: string, method: 'POST' | 'PATCH', form: FormData): Promise<unknown> {
+  const response = await fetch(url, { method, body: form });
+  const result: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = errorSchema.safeParse(result);
+    throw new RequestError(
+      error.data?.message ?? 'Не удалось загрузить файл. Попробуйте ещё раз.',
+      error.data?.code, error.data?.fieldErrors, error.data?.details,
+    );
+  }
+  return result;
+}

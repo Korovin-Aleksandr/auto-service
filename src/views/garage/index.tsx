@@ -7,12 +7,14 @@ import {
 import Image from 'next/image';
 import Link from 'next/link';
 
+import { attachmentThumbnailUrl, attachmentUrl } from '@/entities/attachment';
 import { autoUrl, type CatalogItem, type CatalogModel, type GarageAuto, type OwnedAuto } from '@/entities/auto';
 import { autoFuelTypeNames, formatFuelConsumption, profileFuelType } from '@/entities/fuel';
 import { AutoForms, CopyVin, PrimaryButton } from '@/features/auto';
 import { formatRubles } from '@/shared/lib/ruble-amount';
 import { ScreenHeader } from '@/shared/ui/screen-header';
 
+import { AutoEditorForm } from './auto-editor-form';
 import styles from './garage.module.css';
 
 const number = new Intl.NumberFormat('ru-RU');
@@ -56,8 +58,15 @@ function AutoSpecs({ item }: { item: OwnedAuto }) {
 
 function AutoCover({ item, detailed = false }: { item: OwnedAuto; detailed?: boolean }) {
   return <div className={styles.cover} data-detailed={detailed || undefined}>
-    <Image src="/auto-cover.webp" alt="" fill sizes={detailed ? '(max-width: 752px) 100vw, 720px'
-      : '(max-width: 640px) 100vw, 360px'} className={styles.coverImage} />
+    {item.coverImageId
+      // eslint-disable-next-line @next/next/no-img-element -- приватный файл с авторизованной отдачей
+      ? <img src={detailed
+          ? attachmentUrl(item.id, item.coverImageId, item.ownershipId)
+          : attachmentThumbnailUrl(item.id, item.coverImageId, item.ownershipId)}
+        alt="" loading={detailed ? 'eager' : 'lazy'} decoding="async"
+        fetchPriority={detailed ? 'high' : undefined} className={styles.coverImage} />
+      : <Image src="/auto-cover.webp" alt="" fill sizes={detailed ? '(max-width: 752px) 100vw, 720px'
+        : '(max-width: 640px) 100vw, 360px'} className={styles.coverImage} />}
     {detailed ? <div className={styles.coverTitle}>
       <h2>{item.nickname || title(item)}</h2>
       {item.nickname && <p>{title(item)}</p>}
@@ -234,7 +243,9 @@ export function AutoEditor({ item, brands, models, today, supportEmail }: AutoEd
       <h1>{item ? 'Настройки автомобиля' : 'Добавить автомобиль'}</h1>
       {item && !item.isPrimary && <PrimaryButton id={item.id} />}
     </div>
-    <AutoForms key={item?.ownershipId} {...{ item, brands, models, today, supportEmail }} />
+    {item
+      ? <AutoEditorForm item={item} brands={brands} models={models} today={today} supportEmail={supportEmail} />
+      : <AutoForms brands={brands} models={models} today={today} supportEmail={supportEmail} />}
   </div>;
 }
 

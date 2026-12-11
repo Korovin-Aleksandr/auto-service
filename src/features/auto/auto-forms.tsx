@@ -39,9 +39,15 @@ type AutoFormsProps = {
   models: CatalogModel[];
   today: string;
   supportEmail?: string;
+  extraSection?: ReactNode;
+  hasExtraChanges?: boolean;
+  onSaveExtra?: () => Promise<void>;
+  onDiscardExtra?: () => void;
 };
 
-export function AutoForms({ item, brands, models, today, supportEmail }: AutoFormsProps) {
+export function AutoForms({
+  item, brands, models, today, supportEmail, extraSection, hasExtraChanges = false, onSaveExtra, onDiscardExtra,
+}: AutoFormsProps) {
   const router = useRouter();
   const [unavailable, setUnavailable] = useState(false);
   const [showCharacteristics, setShowCharacteristics] = useState(Boolean(item));
@@ -104,15 +110,23 @@ export function AutoForms({ item, brands, models, today, supportEmail }: AutoFor
     if (item && confirmPurchase && values.purchaseMileage !== '') {
       payload.confirmedPurchaseMileage = Number(values.purchaseMileage);
     }
-    if (item && Object.keys(payload).length === 0) return;
+    const hasFormChanges = !item || Object.keys(payload).length > 0;
+    if (item && !hasFormChanges && !hasExtraChanges) return;
     setUnavailable(false);
     setSaveNotice('');
     try {
-      const response = await sendJson(item ? '/api/autos/' + item.id : '/api/autos', item ? 'PATCH' : 'POST', payload);
-      setConfirmPurchase(false);
+      let response: unknown;
+      if (hasFormChanges) {
+        response = await sendJson(item ? '/api/autos/' + item.id : '/api/autos', item ? 'PATCH' : 'POST', payload);
+        setConfirmPurchase(false);
+        if (item) reset(values);
+      }
+      if (item && hasExtraChanges && onSaveExtra) {
+        await onSaveExtra();
+      }
       if (stay) {
-        reset(values);
         setSaveNotice('Изменения сохранены.');
+        router.refresh();
         return;
       }
       if (item) {
@@ -144,6 +158,7 @@ export function AutoForms({ item, brands, models, today, supportEmail }: AutoFor
     <form noValidate onSubmit={submitAuto(false)}>
       <fieldset className={styles.formFields} disabled={finishing || isSubmitting}>
         <div className={styles.form}>
+          {extraSection}
           <section className={styles.panel}>
             <h2>Автомобиль</h2>
             {item ? <p className={styles.muted}>VIN {item.vin}</p> : field('vin', 'VIN', {
@@ -210,7 +225,7 @@ export function AutoForms({ item, brands, models, today, supportEmail }: AutoFor
             {errors.root.message}
             {unavailable && supportEmail && <> <a href={'mailto:' + supportEmail}>Написать в поддержку</a></>}
           </p>}
-          <Submit saving={isSubmitting} disabled={Boolean(item) && !isDirty} className={styles.submit}>
+          <Submit saving={isSubmitting} disabled={Boolean(item) && !isDirty && !hasExtraChanges} className={styles.submit}>
             {item ? 'Сохранить изменения' : <><Plus size={19} /> Добавить автомобиль</>}
           </Submit>
         </div>
@@ -222,11 +237,12 @@ export function AutoForms({ item, brands, models, today, supportEmail }: AutoFor
       startedAt={savedValues?.startedAt ?? item.startedAt}
       finishing={finishing}
       savingAuto={isSubmitting}
-      autoChanges={isDirty}
+      autoChanges={isDirty || hasExtraChanges}
       saveNotice={saveNotice}
       onSaveAuto={() => void submitAuto(true)()}
       onDiscardAuto={() => {
         reset();
+        onDiscardExtra?.();
         setSaveNotice('Изменения отброшены.');
       }}
       onFinishingChange={setFinishing}
