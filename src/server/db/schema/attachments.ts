@@ -65,9 +65,14 @@ export const attachment = pgTable('attachments', {
       and ${table.eventId} is null and ${table.fuelRecordId} is null and ${table.expenseId} is null
     )
     or (
+      ${table.type} = 'auto_photo'
+      and ${table.autoId} is not null and ${table.ownershipId} is not null
+      and ${table.eventId} is null and ${table.fuelRecordId} is null and ${table.expenseId} is null
+    )
+    or (
       ${table.type} <> 'user_avatar'
       and ${table.autoId} is not null and ${table.ownershipId} is not null
-      and ((${table.eventId} is not null)::int + (${table.fuelRecordId} is not null)::int + (${table.expenseId} is not null)::int) <= 1
+      and ((${table.eventId} is not null)::int + (${table.fuelRecordId} is not null)::int + (${table.expenseId} is not null)::int) = 1
     )
   `),
 ]);

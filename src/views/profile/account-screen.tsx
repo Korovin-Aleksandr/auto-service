@@ -4,11 +4,15 @@ import { KeyRound, MonitorSmartphone } from 'lucide-react';
 import { useState } from 'react';
 
 import { AuthForm } from '@/features/auth';
-import { SessionSettings } from '@/features/profile';
+import { SessionSettings, type SessionLoad } from '@/features/profile';
 
 import styles from './profile.module.css';
 
-export function AccountScreen() {
+type AccountScreenProps = {
+  initialSessions?: SessionLoad;
+};
+
+export function AccountScreen({ initialSessions }: AccountScreenProps) {
   const [sessionRevision, setSessionRevision] = useState(0);
 
   return (
@@ -25,7 +29,7 @@ export function AccountScreen() {
           <span className={styles.tileIcon}><MonitorSmartphone size={20} aria-hidden="true" /></span>
           <h2>Активные сеансы</h2>
         </div>
-        <SessionSettings key={sessionRevision} />
+        <SessionSettings key={sessionRevision} initialResult={sessionRevision === 0 ? initialSessions : undefined} />
       </section>
     </>
   );

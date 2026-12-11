@@ -26,8 +26,12 @@ async function FuelContent({ params, searchParams }: PageProps<'/garage/[autoId]
     if (auto.status === 'active') {
       const id = autoIdSchema.optional().safeParse(search.edit);
       if (!id.success) notFound();
-      const record = id.data ? await readFuelRecord(scope, id.data).catch(historyNotFound) : undefined;
-      const attachments = record ? await listAttachments(scope, { fuelRecordId: record.id }) : undefined;
+      const [record, attachments] = id.data
+        ? await Promise.all([
+          readFuelRecord(scope, id.data).catch(historyNotFound),
+          listAttachments(scope, { fuelRecordId: id.data }),
+        ])
+        : [undefined, undefined];
       const now = new Date();
       const today = garageDate(now);
       const initialTime = record?.refueledAt ?? now.toISOString();
@@ -38,8 +42,10 @@ async function FuelContent({ params, searchParams }: PageProps<'/garage/[autoId]
   if (search.recordId !== undefined) {
     const id = autoIdSchema.safeParse(search.recordId);
     if (!id.success) notFound();
-    const record = await readFuelRecord(scope, id.data).catch(historyNotFound);
-    const attachments = await listAttachments(scope, { fuelRecordId: record.id });
+    const [record, attachments] = await Promise.all([
+      readFuelRecord(scope, id.data).catch(historyNotFound),
+      listAttachments(scope, { fuelRecordId: id.data }),
+    ]);
     const result = fuelResults.find((key) => key === search.result);
     return <FuelDetails {...{ auto, returnTo, record, result, attachments }} />;
   }

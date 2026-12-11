@@ -3,13 +3,13 @@ import 'server-only';
 import { and, desc, eq, lt, ne, sql } from 'drizzle-orm';
 
 import {
-  calculateRefueling, calculateRefuelingCost, summarizeFuelSums,
+  calculateRefueling, calculateRefuelingCost, emptyFuelSums, summarizeFuelSums,
   type FuelFilters, type FuelListDto, type FuelRecordDto, type FuelSumValues,
 } from '@/entities/fuel';
 import { getDb, type Transaction } from '@/server/db';
 import { fuelRecord } from '@/server/db/schema';
 import { inaccessible } from '@/server/garage/access';
-import type { MileageScope } from '@/server/mileage/store';
+import { clampRangeToOwnership, type MileageScope, type OwnershipDateBounds } from '@/server/garage/history-access';
 
 export type FuelRow = typeof fuelRecord.$inferSelect;
 
@@ -87,7 +87,7 @@ function toFuelSums(row: SumRow): FuelSumValues & { recordCount: number } {
   };
 }
 
-export type FuelSums = ReturnType<typeof toFuelSums>;
+type FuelSums = ReturnType<typeof toFuelSums>;
 
 export async function readFuelSums(
   tx: Pick<Transaction, 'select'>, scope: MileageScope, range: Pick<FuelFilters, 'from' | 'to'>,
@@ -114,12 +114,19 @@ export async function readFuelHistoryPage(
   return { rows: rows.slice(0, pageSize), hasNext: rows.length > pageSize };
 }
 
-export function listFuelRecords(scope: MileageScope, filters: FuelFilters): Promise<FuelListDto> {
+export function listFuelRecords(scope: MileageScope, filters: FuelFilters, bounds?: OwnershipDateBounds): Promise<FuelListDto> {
+  const effective = bounds ? clampRangeToOwnership({ from: filters.from, to: filters.to }, bounds) : { from: filters.from, to: filters.to };
+  if (!effective) {
+    return Promise.resolve({
+      records: [], summary: summarizeFuelSums(emptyFuelSums), months: [], hasNext: false,
+    });
+  }
+  const scopedFilters = { ...filters, ...effective };
   return getDb().transaction(async (tx) => {
-    const page = await tx.select().from(fuelRecord).where(fuelRange(scope, filters))
+    const page = await tx.select().from(fuelRecord).where(fuelRange(scope, scopedFilters))
       .orderBy(desc(fuelRecord.refueledAt)).limit(pageSize + 1).offset((filters.page - 1) * pageSize);
-    const sums = await readFuelSums(tx, scope, filters);
-    const months = await readFuelMonthSums(tx, scope, filters);
+    const sums = await readFuelSums(tx, scope, scopedFilters);
+    const months = await readFuelMonthSums(tx, scope, scopedFilters);
     return {
       records: page.slice(0, pageSize).map(fuelRecordDto),
       summary: summarizeFuelSums(sums),

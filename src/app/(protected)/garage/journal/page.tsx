@@ -3,14 +3,15 @@ import { Suspense } from 'react';
 
 import { eventUrl } from '@/entities/auto-event';
 import { garageActor } from '@/server/garage/access';
-import { listAutos } from '@/server/garage/autos';
+import { listActiveAutoTargets, listAutos } from '@/server/garage/autos';
 import { PageLoader } from '@/shared/ui/page-loader';
 
 async function JournalLanding() {
   const actor = await garageActor();
-  const autos = await listAutos(actor.id);
-  const selected = autos.find((auto) => auto.status === 'active') ?? autos[0];
-  return redirect(selected ? eventUrl(selected.id, selected.ownershipId) : '/garage');
+  const [active] = await listActiveAutoTargets(actor.id);
+  if (active) return redirect(eventUrl(active.id, active.ownershipId));
+  const [archived] = await listAutos(actor.id);
+  return redirect(archived ? eventUrl(archived.id, archived.ownershipId) : '/garage');
 }
 
 export default function JournalLandingPage() {

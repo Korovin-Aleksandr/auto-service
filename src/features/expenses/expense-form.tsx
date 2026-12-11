@@ -21,6 +21,7 @@ type ExpenseFormProps = {
   apiUrl: string;
   successUrl: string;
   today: string;
+  startedAt: string;
   initialCategory?: ExpenseCategoryId;
   record?: ExpenseDto;
   extraSection?: ReactNode;
@@ -29,11 +30,12 @@ type ExpenseFormProps = {
 };
 
 export function ExpenseForm({
-  apiUrl, successUrl, today, initialCategory, record, extraSection, hasExtraChanges = false, onSaveExtra,
+  apiUrl, successUrl, today, startedAt, initialCategory, record, extraSection, hasExtraChanges = false, onSaveExtra,
 }: ExpenseFormProps) {
   const router = useRouter();
   const requestId = useRef<string | null>(null);
   const submitting = useRef(false);
+  const currentVersion = useRef(record?.version ?? 1);
   const [leaving, startTransition] = useTransition();
   const [message, setMessage] = useState('');
   const { control, register, handleSubmit, reset, setError, clearErrors, formState } = useForm<ExpenseInput>({
@@ -50,14 +52,16 @@ export function ExpenseForm({
 
   async function onSubmit(values: ExpenseInput) {
     if (submitting.current) return;
+    if (record && !isDirty && !hasExtraChanges) return;
     submitting.current = true;
     setMessage('');
     clearErrors();
 
     try {
       if (record) {
-        if (isDirty || !hasExtraChanges) {
-          await sendJson(apiUrl, 'PATCH', { ...values, version: record.version });
+        if (isDirty) {
+          await sendJson(apiUrl, 'PATCH', { ...values, version: currentVersion.current });
+          currentVersion.current += 1;
           reset(values);
         }
         if (hasExtraChanges && onSaveExtra) {
@@ -98,7 +102,7 @@ export function ExpenseForm({
       </Field>
       <Controller control={control} name="expenseDate" render={({ field, fieldState }) => (
         <Field label="Дата расхода" error={fieldState.error?.message}>
-          {(props) => <DatePicker {...props} {...field} label="Дата расхода" max={today} required />}
+          {(props) => <DatePicker {...props} {...field} label="Дата расхода" min={startedAt} max={today} required />}
         </Field>
       )} />
     </div>

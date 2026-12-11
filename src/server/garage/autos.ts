@@ -1,13 +1,14 @@
 import 'server-only';
 
-import { and, desc, eq, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, lte, ne, sql } from 'drizzle-orm';
 import type { SelectedFields } from 'drizzle-orm/pg-core';
+import { cache } from 'react';
 
 import type { CreateAuto, EditAuto, FinishOwnership, GarageAuto, OwnedAuto } from '@/entities/auto';
 import { getDb, type Transaction } from '@/server/db';
-import { auto, autoBrand, autoEvent, autoModel, autoOwnership, expense, mileageRecord, user } from '@/server/db/schema';
-
+import { auto, autoBrand, autoEvent, autoModel, autoOwnership, expense, fuelRecord, mileageRecord, user } from '@/server/db/schema';
 import { assertPurchaseSequence, mileageDescending, syncOwnershipMileage } from '@/server/mileage/store';
+import { moscowTimeZone } from '@/shared/lib/calendar-date';
 
 import { GarageError, inaccessible } from './access';
 
@@ -50,6 +51,7 @@ function ownedAutos<Fields extends SelectedFields>(fields: Fields) {
     mileage: mileageRecord.mileage, source: mileageRecord.source, recordedAt: mileageRecord.recordedAt,
   }).from(mileageRecord).where(and(
     eq(mileageRecord.ownershipId, autoOwnership.id),
+    gte(mileageRecord.recordedAt, autoOwnership.startedAt),
     sql`(${autoOwnership.endedAt} is null or ${mileageRecord.recordedAt} <= ${autoOwnership.endedAt})`,
   ))
     .orderBy(...mileageDescending).limit(1).as('latest_mileage');
@@ -80,21 +82,23 @@ export async function listGarageAutos(userId: string): Promise<GarageAuto[]> {
   const items = await ownedAutos({
     eventCount: sql<number>`(select count(*) from ${autoEvent}
       where ${autoEvent.ownershipId} = ${autoOwnership.id}
+        and ${autoEvent.eventDate} >= ${autoOwnership.startedAt}
         and (${autoOwnership.endedAt} is null or ${autoEvent.eventDate} <= ${autoOwnership.endedAt}))`.mapWith(Number),
     totalExpenses: sql<string>`(select coalesce(sum(${expense.amount}), 0)::text from ${expense}
       where ${expense.ownershipId} = ${autoOwnership.id}
+        and ${expense.expenseDate} >= ${autoOwnership.startedAt}
         and (${autoOwnership.endedAt} is null or ${expense.expenseDate} <= ${autoOwnership.endedAt}))`,
   }).where(eq(autoOwnership.userId, userId))
     .orderBy(desc(autoOwnership.isPrimary), desc(autoOwnership.startedAt), desc(autoOwnership.createdAt));
   return items.map(normalizeOwnedAuto);
 }
 
-export function listActiveAutoTargets(userId: string) {
-  return getDb().select({ id: autoOwnership.autoId, ownershipId: autoOwnership.id, isPrimary: autoOwnership.isPrimary })
+export const listActiveAutoTargets = cache((userId: string) =>
+  getDb().select({ id: autoOwnership.autoId, ownershipId: autoOwnership.id, isPrimary: autoOwnership.isPrimary })
     .from(autoOwnership)
     .where(and(eq(autoOwnership.userId, userId), eq(autoOwnership.status, 'active')))
-    .orderBy(desc(autoOwnership.isPrimary), desc(autoOwnership.startedAt), desc(autoOwnership.createdAt));
-}
+    .orderBy(desc(autoOwnership.isPrimary), desc(autoOwnership.startedAt), desc(autoOwnership.createdAt)),
+);
 
 export async function listOwnerships(userId: string, autoId: string) {
   const periods = (await ownedAutos({})
@@ -104,7 +108,7 @@ export async function listOwnerships(userId: string, autoId: string) {
   return periods;
 }
 
-const moscowDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' });
+const moscowDate = new Intl.DateTimeFormat('sv-SE', { timeZone: moscowTimeZone });
 
 export function garageDate(date: Date) {
   return moscowDate.format(date).padStart(10, '0');
@@ -132,10 +136,30 @@ async function validateModel(tx: Transaction, brandId: string, modelId: string) 
   }
 }
 
-function splitAuto<T extends EditAuto>({
+function splitCreateAuto({
   nickname, description, startedAt, purchaseMileage, purchasePrice, ...characteristics
-}: T) {
+}: Omit<CreateAuto, 'vin'>) {
   return { characteristics, period: { nickname, description, startedAt, purchaseMileage, purchasePrice } };
+}
+
+function splitEditAuto({
+  nickname, description, purchaseMileage, purchasePrice, ...characteristics
+}: Omit<EditAuto, 'confirmedPurchaseMileage'>) {
+  return { characteristics, period: { nickname, description, purchaseMileage, purchasePrice } };
+}
+
+async function latestOwnershipRecordDate(tx: Transaction, ownershipId: string) {
+  const [eventRow] = await tx.select({ date: sql<string | null>`max(${autoEvent.eventDate})::text` })
+    .from(autoEvent).where(eq(autoEvent.ownershipId, ownershipId));
+  const [expenseRow] = await tx.select({ date: sql<string | null>`max(${expense.expenseDate})::text` })
+    .from(expense).where(eq(expense.ownershipId, ownershipId));
+  const [fuelRow] = await tx.select({
+    date: sql<string | null>`max(to_char(${fuelRecord.refueledAt} at time zone 'Europe/Moscow', 'YYYY-MM-DD'))`,
+  }).from(fuelRecord).where(eq(fuelRecord.ownershipId, ownershipId));
+  const [mileageRow] = await tx.select({ date: sql<string | null>`max(${mileageRecord.recordedAt})::text` })
+    .from(mileageRecord).where(and(eq(mileageRecord.ownershipId, ownershipId), ne(mileageRecord.source, 'sale')));
+  const dates = [eventRow?.date, expenseRow?.date, fuelRow?.date, mileageRow?.date].filter((d): d is string => Boolean(d));
+  return dates.length ? dates.sort().at(-1)! : null;
 }
 
 async function lockActivePeriod(tx: Transaction, userId: string, autoId: string, ownershipId?: string) {
@@ -150,14 +174,14 @@ async function lockActivePeriod(tx: Transaction, userId: string, autoId: string,
 
 export async function createAuto(userId: string, { vin, ...data }: CreateAuto) {
   validateDate(data.startedAt, 'startedAt');
-  const { characteristics, period } = splitAuto(data);
+  const { characteristics, period } = splitCreateAuto(data);
   return getDb().transaction(async (tx) => {
     await validateModel(tx, characteristics.brandId, characteristics.modelId);
     const [created] = await tx.insert(auto).values({ ...characteristics, vin })
       .onConflictDoNothing({ target: auto.vin }).returning({ id: auto.id });
     if (!created) throw new GarageError(409, 'VIN_UNAVAILABLE', 'Этот VIN нельзя добавить в гараж. Обратитесь в поддержку, если считаете это ошибкой.');
     const [ownership] = await tx.insert(autoOwnership).values({
-      ...period, startedAt: data.startedAt, autoId: created.id, userId,
+      ...period, autoId: created.id, userId,
     }).returning({ id: autoOwnership.id });
     await syncOwnershipMileage(tx, { userId, autoId: created.id, ownershipId: ownership.id },
       'purchase', data.startedAt, data.purchaseMileage);
@@ -166,9 +190,8 @@ export async function createAuto(userId: string, { vin, ...data }: CreateAuto) {
 }
 
 export async function editAuto(userId: string, autoId: string, data: EditAuto) {
-  if (data.startedAt !== undefined) validateDate(data.startedAt, 'startedAt');
   const { confirmedPurchaseMileage, ...input } = data;
-  const { characteristics, period } = splitAuto(input);
+  const { characteristics, period } = splitEditAuto(input);
   return getDb().transaction(async (tx) => {
     const active = await lockActivePeriod(tx, userId, autoId);
     if (characteristics.brandId !== undefined || characteristics.modelId !== undefined) {
@@ -181,12 +204,10 @@ export async function editAuto(userId: string, autoId: string, data: EditAuto) {
     }
     if (Object.values(period).some((value) => value !== undefined)) {
       await tx.update(autoOwnership).set(period).where(eq(autoOwnership.id, active.id));
-      if (period.purchaseMileage !== undefined || period.startedAt !== undefined) {
-        const purchaseMileage = period.purchaseMileage === undefined ? active.purchaseMileage : period.purchaseMileage;
-        const startedAt = period.startedAt ?? active.startedAt;
+      if (period.purchaseMileage !== undefined) {
         const scope = { userId, autoId, ownershipId: active.id };
-        await assertPurchaseSequence(tx, scope, startedAt, purchaseMileage, confirmedPurchaseMileage);
-        await syncOwnershipMileage(tx, scope, 'purchase', startedAt, purchaseMileage);
+        await assertPurchaseSequence(tx, scope, active.startedAt, period.purchaseMileage, confirmedPurchaseMileage);
+        await syncOwnershipMileage(tx, scope, 'purchase', active.startedAt, period.purchaseMileage);
       }
     }
   });
@@ -196,6 +217,12 @@ export async function finishOwnership(userId: string, autoId: string, ownershipI
   return getDb().transaction(async (tx) => {
     const period = await lockActivePeriod(tx, userId, autoId, ownershipId);
     validateDate(data.endedAt, 'endedAt', period.startedAt);
+    const latestRecordDate = await latestOwnershipRecordDate(tx, period.id);
+    if (latestRecordDate && data.endedAt < latestRecordDate) {
+      throw new GarageError(400, 'VALIDATION_ERROR', 'Проверьте дату завершения владения.', {
+        endedAt: ['Дата завершения не может быть раньше последней записи этого периода.'],
+      });
+    }
     if (data.saleMileage !== null && data.confirmedSaleMileage !== data.saleMileage) {
       const [previous] = await tx.select({ mileage: mileageRecord.mileage }).from(mileageRecord).where(and(
         eq(mileageRecord.ownershipId, period.id), lte(mileageRecord.recordedAt, data.endedAt),

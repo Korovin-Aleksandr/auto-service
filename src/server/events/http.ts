@@ -21,7 +21,7 @@ export function eventsHttp(request: Request, autoId: string) {
     if (!filters.success) {
       throw new GarageError(400, 'VALIDATION_ERROR', 'Проверьте фильтры.', z.flattenError(filters.error).fieldErrors);
     }
-    return authJson(await listEvents(scope, item.startedAt, filters.data));
+    return authJson(await listEvents(scope, item, filters.data));
   });
 }
 

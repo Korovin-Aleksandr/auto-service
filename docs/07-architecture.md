@@ -11,8 +11,8 @@
 | ORM/миграции | Drizzle ORM, Drizzle Kit, node-postgres (pg) |
 | Инфраструктура | Docker, Docker Compose |
 | Frontend | FSD, CSS Modules |
-| Вспомогательные | Lucide React, clsx, date-fns; Recharts для аналитики (предложено) |
-| Медиа | S3-совместимое объектное хранилище; локальный совместимый контейнер |
+| Вспомогательные | Lucide React, clsx, date-fns, `@daypicker/react`, `react-easy-crop`, `nodemailer`; графики статистики — нативный SVG |
+| Медиа | `@aws-sdk/client-s3`, `sharp`, `file-type`; локально RustFS (`compose.yml`), в production — приватный S3-бакет |
 
 Один репозиторий и fullstack-монолит. Отдельный Express/NestJS, Redis, микросервисы и React Query не нужны на первоначальном этапе. Точные версии пакетов будут закреплены lock-файлом при инициализации; совместимость проверить тогда. Адаптивный mobile-first UI; PWA позже.
 
@@ -37,54 +37,7 @@ Server Components получают данные напрямую через се
 
 ## Структура репозитория
 
-Фактическая структура на текущий этап. Слои, их правила импортов и соглашения подробно описаны в `10-layer-structure.md`. Слайсы будущих этапов (sharing, reports) добавляются по roadmap — сейчас их нет.
-
-```text
-src/
-  app/
-    (public)/            # login, register, forgot-password, reset-password, verify-email
-    (protected)/         # layout.tsx с guard-сессией; garage, profile, admin
-    api/
-      auth/[...all]/route.ts
-      autos/             # autos, [autoId], ownerships (+ finish), primary
-      profile/           # profile, sessions (+ [sessionId])
-      admin/catalog/
-      catalog/           # brands, models
-    layout.tsx
-  views/
-    auth/                # публичные auth-экраны
-    garage/              # экраны гаража и автомобиля
-    profile/             # профиль и настройки аккаунта
-    admin/               # справочник марок/моделей
-  widgets/
-    private-shell/       # шапка, нижняя навигация, RefreshSession
-  features/
-    auth/                # AuthForm, SignOut
-    auto/                # AutoForms, FinishForm, PrimaryButton
-    profile/             # ProfileNameForm, SessionSettings
-    catalog/             # CatalogForm
-  entities/
-    auto/                # VIN, схемы create/edit/finish, каталог, OwnedAuto
-    profile/             # editProfileSchema, ProfileDto
-    session/             # auth-схемы и Auth-DTO
-  shared/
-    ui/                  # form-field, date-picker, screen-header, page-loader
-    lib/                 # json-request, form-errors
-  server/
-    auth/                # Better Auth, сессии, ответы, email
-    garage/              # access, autos, catalog, profile, http-handlers
-    db/
-      index.ts
-      schema/
-public/
-drizzle/
-docs/
-design/
-drizzle.config.ts
-compose.yml
-.env.example
-package.json
-```
+Актуальная детальная карта всех FSD-слоёв, слайсов и серверных доменов поддерживается в [10-layer-structure.md](10-layer-structure.md). Корневые артефакты инфраструктуры: `Dockerfile`, `compose.yml` (локальные PostgreSQL, Mailpit, RustFS), `compose.prod.yml` (production-стек без открытого порта БД), `drizzle.config.ts`, `drizzle/` (SQL-миграции и встроенный seed каталога/категорий), `.env.example`, `eslint.config.mjs` (с правилами `no-restricted-imports` для границ FSD).
 
 Использовать `views` вместо `pages`, чтобы не конфликтовать с Next.js Pages Router. FSD-слои: app → views → widgets → features → entities → shared. Сущности БД не обязаны иметь собственный frontend-слайс. EventItem, EventCategory, EventRevision могут быть частью auto-event. `server/` отдельный слой доменной и инфраструктурной логики, его импортирует только `app/`; views/widgets/features получают типы из entities, не из `server/`. Не импортировать ORM в клиентские компоненты. Геймификационные директории появятся только после проектирования механики.
 
@@ -99,15 +52,15 @@ package.json
 - Проверки согласованности brandId/modelId, autoId/ownershipId, eventId/eventItemId и неотрицательных/положительных величин.
 - В первом релизе уникальность активного периода владения, в том числе созданного со слов пользователя, обеспечивается транзакцией и ограничением БД. Для публичной платформы предусмотрено ограничение на один активный подтверждённый период.
 - Миграции Drizzle Kit генерируются, проверяются и применяются контролируемо. Не использовать автоматическое изменение production-схемы без проверки.
-- Справочники марок/моделей и категорий — seed. Достижения не seed'ить сейчас.
+- Стартовые справочники марок/моделей и категорий событий наполняются через SQL-миграции (`0002_garage_catalog.sql`, `0003_journal_mileage.sql`). Достижения не seed'ить сейчас.
 
 ## Docker и окружение
 
-Локально: Next.js dev-сервер на Mac (или контейнер), PostgreSQL в Compose, объектное хранилище при реализации файлов. Production: образ Next.js, PostgreSQL и хранилище как отдельные сервисы; persistent volumes, закрытая внутренняя сеть БД, HTTPS через reverse proxy, health checks, резервные копии. Не публиковать PostgreSQL в интернет.
+Локально: Next.js dev-сервер, PostgreSQL, Mailpit и RustFS в `compose.yml`. Production: `Dockerfile` (standalone-сборка Next.js) и `compose.prod.yml` (закрытая внутренняя сеть PostgreSQL без публикации порта, именованные volumes, healthchecks, HTTPS через внешний reverse-proxy). Процедура резервного копирования и восстановления описана в `README.md`.
 
 Письма подтверждения адреса и восстановления пароля отправляет сервер приложения по SMTP. Локально используем Mailpit в Docker Compose, в production — [SaM oTPravil](https://samotpravil.ru/smtp-basic). Начинаем с бесплатного тарифа на прогнозируемый объём до 1 000 отправок в месяц. Перед запуском подтверждаем домен отправителя через DNS и проверяем доставку обоих писем. SMTP-доступы хранятся в серверном окружении.
 
-Переменные окружения (предварительно): `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, настройки почтового провайдера. Секреты не коммитить; `.env.example` содержит только шаблоны. Конкретные переменные сверить с конфигурацией библиотек при реализации.
+Переменные окружения (полный шаблон в `.env.example`): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`, `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `BETTER_AUTH_TRUSTED_PROXIES`, `BETTER_AUTH_IP_HEADERS`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD`, `SUPPORT_EMAIL`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`. Секреты не коммитить.
 
 ## Тестирование и качество
 

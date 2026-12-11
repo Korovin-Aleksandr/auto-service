@@ -207,14 +207,18 @@
 
 .removeButton {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 4px;
+  right: 4px;
   display: inline-flex;
-  padding: 6px;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 8px;
   border: none;
   border-radius: 50%;
-  background: rgba(15, 23, 42, 0.65);
-  color: #fff;
+  background: rgba(15, 23, 42, 0.72);
+  color: var(--on-header);
   cursor: pointer;
 }
 
@@ -237,7 +241,7 @@
   border-radius: 12px;
   border: 1px solid var(--border);
   font: inherit;
-  background: #fff;
+  background: var(--surface);
 }
 
 /* Просмотр фото */
@@ -277,11 +281,15 @@
   top: 14px;
   right: 14px;
   display: inline-flex;
-  padding: 8px;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 10px;
   border: none;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.15);
-  color: #fff;
+  background: rgba(255, 255, 255, 0.18);
+  color: var(--on-header);
   cursor: pointer;
 }
 

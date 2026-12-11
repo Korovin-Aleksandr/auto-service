@@ -4,6 +4,7 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { nextCookies } from 'better-auth/next-js';
 import { headers } from 'next/headers';
+import { cache } from 'react';
 
 import { getDb } from '@/server/db';
 
@@ -17,6 +18,12 @@ export function getAuthOrigin() {
   return new URL(process.env.BETTER_AUTH_URL ?? 'http://localhost:3000').origin;
 }
 
+function parseCsvEnv(value: string | undefined) {
+  if (!value) return undefined;
+  const items = value.split(',').map((item) => item.trim()).filter(Boolean);
+  return items.length ? items : undefined;
+}
+
 function createAuth() {
   const secret = process.env.BETTER_AUTH_SECRET;
   if (!secret || new TextEncoder().encode(secret).length < 32) {
@@ -26,6 +33,8 @@ function createAuth() {
   if (process.env.NODE_ENV === 'production' && !origin.startsWith('https://')) {
     throw new Error('BETTER_AUTH_URL должен использовать HTTPS в production.');
   }
+  const trustedProxies = parseCsvEnv(process.env.BETTER_AUTH_TRUSTED_PROXIES);
+  const ipAddressHeaders = parseCsvEnv(process.env.BETTER_AUTH_IP_HEADERS);
 
   return betterAuth({
     baseURL: origin,
@@ -70,11 +79,23 @@ function createAuth() {
       cookieCache: { enabled: false },
       deferSessionRefresh: true,
     },
-    rateLimit: { enabled: true },
+    rateLimit: {
+      enabled: true,
+      storage: 'database',
+    },
+    ...(trustedProxies || ipAddressHeaders ? {
+      advanced: {
+        ipAddress: {
+          ...(trustedProxies ? { trustedProxies } : {}),
+          ...(ipAddressHeaders ? { ipAddressHeaders } : {}),
+        },
+      },
+    } : {}),
     logger: {
-      level: 'error',
-      log() {
-        console.error('[auth] Ошибка Better Auth.');
+      level: 'warn',
+      log(level, message) {
+        if (level === 'error') console.error(`[auth] ${message}`);
+        else if (level === 'warn') console.warn(`[auth] ${message}`);
       },
     },
     plugins: [nextCookies()],
@@ -87,7 +108,7 @@ export function getAuth() {
   return (auth ??= createAuth());
 }
 
-export async function getAuthSession() {
+export const getAuthSession = cache(async () => {
   const requestHeaders = await headers();
   return getAuth().api.getSession({ headers: requestHeaders });
-}
+});

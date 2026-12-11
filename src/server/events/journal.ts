@@ -8,8 +8,8 @@ import { fuelTypeNames } from '@/entities/fuel';
 import { getDb } from '@/server/db';
 import { autoEvent, expense, fuelRecord } from '@/server/db/schema';
 import { scopedExpenses } from '@/server/expenses/expenses';
-import { scopedFuelRecords } from '@/server/fuel/history';
-import type { MileageScope } from '@/server/mileage/store';
+import { fuelRange } from '@/server/fuel/history';
+import { clampRangeToOwnership, type MileageScope, type OwnershipDateBounds } from '@/server/garage/history-access';
 
 import { scopedEvents } from './events';
 
@@ -17,7 +17,11 @@ const pageSize = 25;
 const fuelNames = sql.join(Object.entries(fuelTypeNames).map(([id, name]) =>
   sql`when ${id} then ${'Заправка (' + name + ')'}`), sql` `);
 
-export async function listJournal(scope: MileageScope, dates: { startedAt: string; endedAt: string | null }, filters: JournalFilters) {
+export async function listJournal(scope: MileageScope, dates: OwnershipDateBounds, filters: JournalFilters) {
+  const { category, from, to, minMileage, maxMileage, q, page } = filters;
+  const effectiveRange = clampRangeToOwnership({ from, to }, dates);
+  if (!effectiveRange) return { entries: [], hasNext: false };
+
   const db = getDb();
   const events = db.select({
     id: autoEvent.id,
@@ -29,7 +33,11 @@ export async function listJournal(scope: MileageScope, dates: { startedAt: strin
     mileage: sql<number | null>`${autoEvent.mileage}`.as('mileage'),
     amount: sql<number | null>`${expense.amount}`.mapWith((value: string | null) => value === null ? null : Number(value)).as('amount'),
     time: sql`${autoEvent.createdAt}`.as('entry_time'),
-  }).from(autoEvent).leftJoin(expense, eq(expense.eventId, autoEvent.id)).where(scopedEvents(scope));
+  }).from(autoEvent).leftJoin(expense, eq(expense.eventId, autoEvent.id)).where(and(
+    scopedEvents(scope),
+    gte(autoEvent.eventDate, effectiveRange.from),
+    effectiveRange.to ? lte(autoEvent.eventDate, effectiveRange.to) : undefined,
+  ));
 
   const refuelings = db.select({
     id: fuelRecord.id,
@@ -41,7 +49,8 @@ export async function listJournal(scope: MileageScope, dates: { startedAt: strin
     mileage: sql<number | null>`${fuelRecord.odometer}`,
     amount: sql<number | null>`${expense.amount}`,
     time: sql`${fuelRecord.refueledAt}`,
-  }).from(fuelRecord).innerJoin(expense, eq(expense.id, fuelRecord.expenseId)).where(scopedFuelRecords(scope));
+  }).from(fuelRecord).innerJoin(expense, eq(expense.id, fuelRecord.expenseId))
+    .where(fuelRange(scope, effectiveRange));
 
   const expenses = db.select({
     id: expense.id,
@@ -53,10 +62,15 @@ export async function listJournal(scope: MileageScope, dates: { startedAt: strin
     mileage: sql<number | null>`null::integer`,
     amount: sql<number | null>`${expense.amount}`,
     time: sql`${expense.createdAt}`,
-  }).from(expense).where(and(scopedExpenses(scope), eq(expense.source, 'manual'), isNull(expense.eventId)));
+  }).from(expense).where(and(
+    scopedExpenses(scope),
+    eq(expense.source, 'manual'),
+    isNull(expense.eventId),
+    gte(expense.expenseDate, effectiveRange.from),
+    effectiveRange.to ? lte(expense.expenseDate, effectiveRange.to) : undefined,
+  ));
 
   const entries = unionAll(events, refuelings, expenses).as('journal_entries');
-  const { category, from, to, minMileage, maxMileage, q, page } = filters;
   const categoryMatch = category === 'more' ? notInArray(entries.categoryId, [...mainEventCategories])
     : category === 'fuel' ? eq(entries.kind, 'fuel')
     : category === 'expenses' ? eq(entries.kind, 'expense')
@@ -68,9 +82,6 @@ export async function listJournal(scope: MileageScope, dates: { startedAt: strin
     date: entries.date, mileage: entries.mileage, amount: entries.amount,
   }).from(entries).where(and(
     categoryMatch,
-    dates.endedAt ? lte(entries.date, dates.endedAt) : undefined,
-    from ? gte(entries.date, from) : undefined,
-    to ? lte(entries.date, to) : undefined,
     minMileage === undefined ? undefined : gte(entries.mileage, minMileage),
     maxMileage === undefined ? undefined : lte(entries.mileage, maxMileage),
     pattern ? or(ilike(entries.title, pattern), ilike(entries.details, pattern)) : undefined,

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import Cropper, { type Area } from 'react-easy-crop';
 
 import type { CropArea } from '@/entities/attachment';
@@ -25,6 +25,7 @@ export function ImageCropModal({
   src, title, aspect, cropShape = 'rect', saving, error, onSubmit, onCancel,
 }: ImageCropModalProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [ready, setReady] = useState(false);
@@ -32,7 +33,11 @@ export function ImageCropModal({
   const area = useRef<Area | null>(null);
 
   useEffect(() => {
-    dialog.current?.showModal();
+    const el = dialog.current;
+    if (el && !el.open) el.showModal();
+    return () => {
+      if (el?.open) el.close();
+    };
   }, []);
 
   function handleCropComplete(_: Area, pixels: Area) {
@@ -63,10 +68,10 @@ export function ImageCropModal({
   const displayedError = mediaError ? 'Не удалось прочитать изображение. Выберите другой файл.' : error;
 
   return (
-    <dialog ref={dialog} className={styles.cropDialog} role="dialog" aria-modal="true" aria-label={title}
+    <dialog ref={dialog} className={styles.cropDialog} role="dialog" aria-modal="true" aria-labelledby={titleId}
       onCancel={handleCancel}>
       <div className={styles.cropBody}>
-        <h2 className={styles.cropTitle}>{title}</h2>
+        <h2 id={titleId} className={styles.cropTitle}>{title}</h2>
         <div className={styles.cropArea}>
           <Cropper
             image={src}

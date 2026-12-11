@@ -7,8 +7,7 @@ import { and, asc, desc, eq, gte, ne, sql } from 'drizzle-orm';
 import type { Transaction } from '@/server/db';
 import { mileageRecord } from '@/server/db/schema';
 import { GarageError } from '@/server/garage/access';
-
-export type MileageScope = { autoId: string; ownershipId: string; userId: string };
+import type { MileageScope } from '@/server/garage/history-access';
 
 type ReadingOrder = {
   id: string;

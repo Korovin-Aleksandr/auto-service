@@ -12,8 +12,9 @@ import { readExpensePage, scopedExpenses } from '@/server/expenses/expenses';
 import { readFuelHistoryPage, readFuelMonthSums, readFuelSums } from '@/server/fuel/history';
 import { inaccessible } from '@/server/garage/access';
 import { garageDate, garageToday } from '@/server/garage/autos';
+import type { MileageScope } from '@/server/garage/history-access';
 import { readMileagePage } from '@/server/mileage/history';
-import { mileageAscending, scopedMileage, type MileageScope } from '@/server/mileage/store';
+import { mileageAscending, scopedMileage } from '@/server/mileage/store';
 
 type DateRange = { from: string; to: string };
 type OwnershipDates = { startedAt: string; endedAt: string | null };
@@ -47,15 +48,15 @@ function expensesInRange(scope: MileageScope, range: DateRange) {
   return and(scopedExpenses(scope), gte(expense.expenseDate, range.from), lte(expense.expenseDate, range.to));
 }
 
-function readExpenseTotals(tx: Transaction, scope: MileageScope, range: DateRange, category?: ExpenseCategoryId) {
+function readExpenseTotals(db: Pick<Transaction, 'select'>, scope: MileageScope, range: DateRange, category?: ExpenseCategoryId) {
   const month = sql<string>`to_char(${expense.expenseDate}, 'YYYY-MM')`;
-  return tx.select({ month, categoryId: expense.categoryId, amount: sql<string>`sum(${expense.amount})::text` })
+  return db.select({ month, categoryId: expense.categoryId, amount: sql<string>`sum(${expense.amount})::text` })
     .from(expense).where(and(expensesInRange(scope, range), category ? eq(expense.categoryId, category) : undefined))
     .groupBy(month, expense.categoryId);
 }
 
-function readMileage(tx: Transaction, scope: MileageScope, range: DateRange) {
-  return tx.select({ recordedAt: mileageRecord.recordedAt, mileage: mileageRecord.mileage })
+function readMileage(db: Pick<Transaction, 'select'>, scope: MileageScope, range: DateRange) {
+  return db.select({ recordedAt: mileageRecord.recordedAt, mileage: mileageRecord.mileage })
     .from(mileageRecord)
     .where(and(scopedMileage(scope), gte(mileageRecord.recordedAt, range.from), lte(mileageRecord.recordedAt, range.to)))
     .orderBy(...mileageAscending);
@@ -124,28 +125,34 @@ export function getAnalyticsSummary(scope: MileageScope, period: AnalyticsPeriod
   return getDb().transaction(async (tx) => {
     const ownership = await readOwnershipDates(tx, scope);
     const range = requestedRange(period, today, ownership);
-    const data = await readAnalyticsData(tx, scope, intersectOwnership(range, ownership));
+    const effectiveRange = intersectOwnership(range, ownership);
+    const data = await readAnalyticsData(tx, scope, effectiveRange);
     const months = groupAnalyticsMonths(data).map(({ month, expenses, readings, fuelSums }) => ({
       month, ...totals(expenses, readings, summarizeFuelSums(fuelSums ?? emptyFuelSums)),
     }));
-    return { period, ...range, ...totals(data.expenses, data.readings, summarizeFuelSums(data.fuelSums ?? emptyFuelSums)), months };
+    return {
+      period,
+      ...(effectiveRange ?? range),
+      ...totals(data.expenses, data.readings, summarizeFuelSums(data.fuelSums ?? emptyFuelSums)),
+      months,
+    };
   }, readSnapshot);
 }
 
 async function readStatisticsHistory(
-  tx: Transaction, scope: MileageScope, filters: StatisticsFilters, range: DateRange | null,
+  db: Pick<Transaction, 'select'>, scope: MileageScope, filters: StatisticsFilters, range: DateRange | null,
 ): Promise<StatisticsHistory> {
   const { tab, page } = filters;
   if (tab === 'expenses') {
-    const history = range ? await readExpensePage(tx, scope, { ...range, page, category: filters.category })
+    const history = range ? await readExpensePage(db, scope, { ...range, page, category: filters.category })
       : { expenses: [], hasNext: false };
     return { tab, ...history };
   }
   if (tab === 'mileage') {
-    const history = range ? await readMileagePage(tx, scope, { ...range, page }) : { readings: [], hasNext: false };
+    const history = range ? await readMileagePage(db, scope, { ...range, page }) : { readings: [], hasNext: false };
     return { tab, ...history };
   }
-  const history = range ? await readFuelHistoryPage(tx, scope, range, page) : { rows: [], hasNext: false };
+  const history = range ? await readFuelHistoryPage(db, scope, range, page) : { rows: [], hasNext: false };
   const refuelings = history.rows.map((record) => ({
     id: record.id, date: garageDate(record.refueledAt), liters: record.liters,
     amount: Number(calculateRefuelingCost(record.liters, record.pricePerLiter)),
@@ -154,52 +161,78 @@ async function readStatisticsHistory(
   return { tab, refuelings, hasNext: history.hasNext };
 }
 
-export function getAutoStatistics(scope: MileageScope, filters: StatisticsFilters, today = garageToday()): Promise<AutoStatisticsDto> {
-  return getDb().transaction(async (tx) => {
-    const ownership = await readOwnershipDates(tx, scope);
-    const preset = requestedRange(filters.period, today, ownership);
-    const start = filters.from ?? (filters.to ? ownership.startedAt : preset.from);
-    const end = filters.to ?? (filters.from ? today : preset.to);
-    const range = intersectOwnership({ from: start, to: end > today ? today : end }, ownership);
-    const data = await readAnalyticsData(tx, scope, range, filters.category);
-    const { expenses, readings } = data;
-    const summary = totals(expenses, readings, summarizeFuelSums(data.fuelSums ?? emptyFuelSums));
-    const months = groupAnalyticsMonths(data).map((month) => {
-      const monthly = totals(month.expenses, month.readings, summarizeFuelSums(month.fuelSums ?? emptyFuelSums));
-      return {
-        month: month.month,
-        totalExpenses: month.expenses.length > 0 ? monthly.totalExpenses : null,
-        odometer: month.readings.at(-1)?.mileage ?? null,
-        fuelConsumption: monthly.fuel.estimatedConsumptionPer100Km,
-        fuelLiters: month.fuelSums && month.fuelSums.recordCount > 0 ? monthly.fuel.totalLiters : null,
-        fuelExpenses: monthly.fuel.totalExpenses,
-      };
-    });
-    const coveredMonths = range ? differenceInCalendarMonths(parseISO(range.to), parseISO(range.from)) + 1 : 0;
-    const readingsCount = readings.length;
-    return {
-      totals: summary, months, range,
-      mileage: {
-        averagePerMonth: summary.mileageKm === null || coveredMonths === 0 ? null : summary.mileageKm / coveredMonths,
-        readingsCount,
-        averageInterval: summary.mileageKm === null || readingsCount < 2 ? null : summary.mileageKm / (readingsCount - 1),
-        odometer: readings.at(-1)?.mileage ?? null,
-      },
-      history: await readStatisticsHistory(tx, scope, filters, range),
-    };
-  }, readSnapshot);
+async function readOwnershipDatesFromDb(scope: MileageScope): Promise<OwnershipDates> {
+  const [ownership] = await getDb().select({ startedAt: autoOwnership.startedAt, endedAt: autoOwnership.endedAt })
+    .from(autoOwnership).where(and(eq(autoOwnership.id, scope.ownershipId), eq(autoOwnership.autoId, scope.autoId),
+      eq(autoOwnership.userId, scope.userId)));
+  if (!ownership) throw inaccessible();
+  return ownership;
 }
 
-export function getAutoAnalyticsMetrics(scope: MileageScope, today: string) {
-  return getDb().transaction(async (tx) => {
-    const ownership = await readOwnershipDates(tx, scope);
-    const month = intersectOwnership(requestedRange('month', today, ownership), ownership);
-    const [monthlyTotal] = month ? await tx.select({ amount: sum(expense.amount) }).from(expense)
-      .where(expensesInRange(scope, month)) : [];
-    const fuelSums = await readFuelSums(tx, scope, requestedRange('all', today, ownership));
+export async function getAutoStatistics(
+  scope: MileageScope,
+  filters: StatisticsFilters,
+  today = garageToday(),
+  knownOwnership?: OwnershipDates,
+): Promise<AutoStatisticsDto> {
+  const db = getDb();
+  const ownership = knownOwnership ?? await readOwnershipDatesFromDb(scope);
+  const preset = requestedRange(filters.period, today, ownership);
+  const start = filters.from ?? (filters.to ? ownership.startedAt : preset.from);
+  const end = filters.to ?? (filters.from ? today : preset.to);
+  const range = intersectOwnership({ from: start, to: end > today ? today : end }, ownership);
+
+  const [expenses, readings, fuelSums, fuelMonths, history] = await Promise.all([
+    range && filters.tab === 'expenses' ? readExpenseTotals(db, scope, range, filters.category) : Promise.resolve([]),
+    range && (filters.tab === 'expenses' || filters.tab === 'mileage') ? readMileage(db, scope, range) : Promise.resolve([]),
+    range && (filters.tab === 'expenses' || filters.tab === 'fuel') ? readFuelSums(db, scope, range) : Promise.resolve(null),
+    range && filters.tab === 'fuel' ? readFuelMonthSums(db, scope, range) : Promise.resolve([]),
+    readStatisticsHistory(db, scope, filters, range),
+  ]);
+
+  const data = { expenses, readings, fuelSums, fuelMonths };
+  const summary = totals(expenses, readings, summarizeFuelSums(fuelSums ?? emptyFuelSums));
+  const months = groupAnalyticsMonths(data).map((month) => {
+    const monthly = totals(month.expenses, month.readings, summarizeFuelSums(month.fuelSums ?? emptyFuelSums));
     return {
-      monthlyExpenses: monthlyTotal?.amount ?? null,
-      averageFuelConsumption: summarizeFuelSums(fuelSums).estimatedConsumptionPer100Km,
+      month: month.month,
+      totalExpenses: month.expenses.length > 0 ? monthly.totalExpenses : null,
+      odometer: month.readings.at(-1)?.mileage ?? null,
+      fuelConsumption: monthly.fuel.estimatedConsumptionPer100Km,
+      fuelLiters: month.fuelSums && month.fuelSums.recordCount > 0 ? monthly.fuel.totalLiters : null,
+      fuelExpenses: monthly.fuel.totalExpenses,
     };
-  }, readSnapshot);
+  });
+  const coveredMonths = range ? differenceInCalendarMonths(parseISO(range.to), parseISO(range.from)) + 1 : 0;
+  const readingsCount = readings.length;
+  return {
+    totals: summary, months, range,
+    mileage: {
+      averagePerMonth: summary.mileageKm === null || coveredMonths === 0 ? null : summary.mileageKm / coveredMonths,
+      readingsCount,
+      averageInterval: summary.mileageKm === null || readingsCount < 2 ? null : summary.mileageKm / (readingsCount - 1),
+      odometer: readings.at(-1)?.mileage ?? null,
+    },
+    history,
+  };
+}
+
+export async function getAutoAnalyticsMetrics(
+  scope: MileageScope,
+  today: string,
+  knownOwnership?: OwnershipDates,
+) {
+  const db = getDb();
+  const ownership = knownOwnership ?? await readOwnershipDatesFromDb(scope);
+  const month = intersectOwnership(requestedRange('month', today, ownership), ownership);
+  const [monthlyRows, fuelSums] = await Promise.all([
+    month
+      ? db.select({ amount: sum(expense.amount) }).from(expense).where(expensesInRange(scope, month))
+      : Promise.resolve([]),
+    readFuelSums(db, scope, requestedRange('all', today, ownership)),
+  ]);
+  return {
+    monthlyExpenses: monthlyRows[0]?.amount ?? null,
+    averageFuelConsumption: summarizeFuelSums(fuelSums).estimatedConsumptionPer100Km,
+  };
 }

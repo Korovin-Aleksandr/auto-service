@@ -21,7 +21,10 @@ async function StatisticsContent({ params, searchParams }: PageProps<'/garage/[a
     tab: statisticsFiltersSchema.shape.tab.safeParse(search.tab).data ?? 'expenses',
     page: 1,
   };
-  const data = await getAutoStatistics(scope, filters);
+  const data = await getAutoStatistics(scope, filters, undefined, {
+    startedAt: item.startedAt,
+    endedAt: item.endedAt,
+  });
   return <StatisticsScreen auto={item} periods={periods} {...{ data, filters }} filterError={!parsed.success} />;
 }
 

@@ -5,7 +5,7 @@ const newPassword = z.string().min(8).max(128);
 const currentPassword = z.string().min(1).max(128);
 
 export const signUpSchema = z.strictObject({
-  name: z.string().trim().min(1),
+  name: z.string().trim().min(1).max(128),
   email,
   password: newPassword,
 });

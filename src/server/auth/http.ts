@@ -3,6 +3,7 @@ import 'server-only';
 import { toNextJsHandler } from 'better-auth/next-js';
 import { z } from 'zod';
 
+import { autoUrl } from '@/entities/auto';
 import {
   authEmailSchema,
   changePasswordSchema,
@@ -10,9 +11,10 @@ import {
   signInSchema,
   signUpSchema,
 } from '@/entities/session';
+import { listActiveAutoTargets } from '@/server/garage/autos';
 
 import { authBasePath, getAuth, getAuthOrigin, resetPasswordCallback, verifyEmailCallback } from './index';
-import { adaptAuthResponse, authError, authRedirect } from './responses';
+import { adaptAuthResponse, authError, authJson, authRedirect, forwardedAuthHeaders } from './responses';
 
 const postRoutes = new Map<string, { schema: z.ZodType<object>; serverFields?: object }>([
   ['/sign-up/email', { schema: signUpSchema, serverFields: { callbackURL: verifyEmailCallback } }],
@@ -24,6 +26,8 @@ const postRoutes = new Map<string, { schema: z.ZodType<object>; serverFields?: o
   ['/reset-password', { schema: resetPasswordSchema }],
   ['/change-password', { schema: changePasswordSchema, serverFields: { revokeOtherSessions: true } }],
 ]);
+
+const maxAuthBodyBytes = 16_384;
 
 function authEndpoint(url: URL) {
   return url.pathname.startsWith(authBasePath + '/') ? url.pathname.slice(authBasePath.length) : '';
@@ -39,8 +43,17 @@ export async function handleAuthPost(request: Request) {
   const route = postRoutes.get(endpoint);
   if (!route) return unknownAuthEndpoint();
 
+  const declaredLength = request.headers.get('content-length');
+  if (declaredLength !== null) {
+    const parsedLength = Number(declaredLength);
+    if (!Number.isFinite(parsedLength) || parsedLength > maxAuthBodyBytes) {
+      return authError('VALIDATION_ERROR');
+    }
+  }
   const body = await request.text().catch(() => null);
-  if (body === null) return authError('VALIDATION_ERROR');
+  if (body === null || Buffer.byteLength(body, 'utf8') > maxAuthBodyBytes) {
+    return authError('VALIDATION_ERROR');
+  }
 
   let input: unknown = {};
   if (body !== '') {
@@ -79,6 +92,20 @@ export async function handleAuthPost(request: Request) {
 
   try {
     const response = await toNextJsHandler(getAuth()).POST(forwarded);
+    if (endpoint === '/sign-in/email' && response.ok) {
+      let redirectTo = '/garage';
+      const data: unknown = await response.json().catch(() => null);
+      const userId = data && typeof data === 'object' && 'user' in data
+        && data.user && typeof data.user === 'object' && 'id' in data.user && typeof data.user.id === 'string'
+        ? data.user.id
+        : null;
+      if (userId) {
+        const autos = await listActiveAutoTargets(userId).catch(() => []);
+        const primary = autos.find((auto) => auto.isPrimary);
+        if (primary) redirectTo = autoUrl(primary.id, primary.ownershipId);
+      }
+      return authJson({ success: true, redirectTo }, { headers: forwardedAuthHeaders(response) });
+    }
     return await adaptAuthResponse(response, endpoint);
   } catch {
     console.error('[auth] Ошибка обработки запроса авторизации.');

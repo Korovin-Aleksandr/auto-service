@@ -17,8 +17,10 @@ async function EventContent({ params, searchParams }: PageProps<'/garage/[autoId
   const { item, scope } = await loadHistoryAuto(autoId, ownershipId);
   const id = autoIdSchema.safeParse(eventId);
   if (!id.success) notFound();
-  const event = await readEvent(scope, item.startedAt, id.data).catch(historyNotFound);
-  const attachments = await listAttachments(scope, { eventId: event.id });
+  const [event, attachments] = await Promise.all([
+    readEvent(scope, item.startedAt, id.data).catch(historyNotFound),
+    listAttachments(scope, { eventId: id.data }),
+  ]);
   if (edit === '1') {
     if (item.status === 'ended') redirect(eventUrl(item.id, item.ownershipId, '/' + event.id));
     return <EventEditor auto={item} event={event} attachments={attachments} today={garageToday()}

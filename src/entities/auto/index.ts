@@ -5,10 +5,8 @@ import type { MileageSource } from '@/entities/mileage/@x/auto';
 import { calendarDateSchema } from '@/shared/lib/calendar-date';
 import { rubleAmountSchema } from '@/shared/lib/ruble-amount';
 
-export { formatPriceInput } from '@/shared/lib/ruble-amount';
-
 export const autoIdSchema = z.uuid().toLowerCase();
-export const vinSchema = z.string().trim().regex(
+const vinSchema = z.string().trim().regex(
   /^[A-HJ-NPR-Za-hj-npr-z0-9]{17}$/, 'Введите 17 латинских букв и цифр без I, O и Q.',
 ).toUpperCase();
 
@@ -22,9 +20,10 @@ function wholeNumber(min: number, max: number) {
     .pipe(z.number().int().min(min).max(max).nullable());
 }
 
-function decimalField(max: number, scale: number) {
+function decimalField(max: number, scale: number, positive = false) {
   return z.string().trim().transform((value) => value.replace(',', '.'))
     .pipe(z.string().regex(new RegExp(`^(?:\\d+(?:\\.\\d{1,${scale}})?)?$`), `Введите число с точностью до ${scale} знаков.`))
+    .refine((value) => value === '' || !positive || Number(value) > 0, 'Значение должно быть больше нуля.')
     .refine((value) => Number(value) <= max, 'Значение слишком велико.')
     .transform((value) => value || null);
 }
@@ -35,7 +34,7 @@ const fields = {
   generation: textField(80),
   productionYear: wholeNumber(1886, 2100),
   engineCode: textField(50),
-  engineVolume: decimalField(99.99, 2),
+  engineVolume: decimalField(99.99, 2, true),
   horsepower: wholeNumber(1, 9999),
   fuelType: z.string().transform(profileFuelType).pipe(z.enum(autoFuelTypeIds, { error: 'Выберите топливо автомобиля.' })),
   transmission: textField(50),
@@ -49,9 +48,11 @@ const fields = {
   purchasePrice: rubleAmountSchema,
 };
 
-export const createAutoSchema = z.strictObject({ ...fields, vin: vinSchema });
+const { startedAt, ...editableFields } = fields;
+
+export const createAutoSchema = z.strictObject({ ...editableFields, startedAt, vin: vinSchema });
 export const editAutoSchema = z.strictObject({
-  ...fields,
+  ...editableFields,
   confirmedPurchaseMileage: z.number().int().min(0).max(9_999_999).nullish(),
 }).partial();
 export const finishOwnershipSchema = z.strictObject({
@@ -65,7 +66,7 @@ export type AutoInput = z.input<typeof createAutoSchema>;
 export type EditAuto = z.output<typeof editAutoSchema>;
 export type CreateAuto = z.output<typeof createAutoSchema>;
 export type FinishOwnership = z.output<typeof finishOwnershipSchema>;
-export type ActiveAutoTarget = { id: string; ownershipId: string };
+export type ActiveAutoTarget = { id: string; ownershipId: string; isPrimary: boolean };
 
 export type CatalogItem = { id: string; name: string };
 export type CatalogModel = CatalogItem & { brandId: string };

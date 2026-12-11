@@ -8,7 +8,7 @@ export function RefreshSession() {
 
   useEffect(() => {
     const controller = new AbortController();
-    let nextCheck = 0;
+    let nextCheck = Date.now() + 5 * 60_000;
     let pending = false;
 
     async function checkSession() {
@@ -26,13 +26,12 @@ export function RefreshSession() {
       }
     }
 
-    void checkSession();
     const options = { signal: controller.signal };
     document.addEventListener('visibilitychange', checkSession, options);
     window.addEventListener('focus', checkSession, options);
     window.addEventListener('pointerdown', checkSession, options);
     window.addEventListener('keydown', checkSession, options);
-    window.addEventListener('scroll', checkSession, { ...options, capture: true });
+    window.addEventListener('scroll', checkSession, { ...options, capture: true, passive: true });
     return () => controller.abort();
   }, [router]);
 

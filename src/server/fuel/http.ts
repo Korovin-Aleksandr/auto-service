@@ -14,7 +14,7 @@ import { listFuelRecords, readFuelRecord, readPreviousFuelOdometer } from './his
 export function fuelHttp(request: Request, autoId: string) {
   return handleGarageRequest(request, async (actor) => {
     const search = new URL(request.url).searchParams;
-    const { scope } = await getHistoryAuto(actor.id, autoId, search.get('ownershipId') ?? undefined);
+    const { item, scope } = await getHistoryAuto(actor.id, autoId, search.get('ownershipId') ?? undefined);
     if (request.method === 'POST') {
       const record = await addFuelRecord(scope, await readGarageBody(request, createFuelSchema));
       return authJson({ record }, { status: 201 });
@@ -35,7 +35,7 @@ export function fuelHttp(request: Request, autoId: string) {
     if (!filters.success) {
       throw new GarageError(400, 'VALIDATION_ERROR', 'Проверьте фильтры.', z.flattenError(filters.error).fieldErrors);
     }
-    return authJson(await listFuelRecords(scope, filters.data));
+    return authJson(await listFuelRecords(scope, filters.data, item));
   });
 }
 

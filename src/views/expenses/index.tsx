@@ -29,7 +29,7 @@ export function ExpenseEditor({ auto, today, record, initialCategory, returnUrl,
       ? <ExpenseEditorForm auto={auto} record={record} attachments={attachments ?? []}
         apiUrl={apiUrl} successUrl={returnUrl} today={today} />
       : <ExpenseForm key={auto.ownershipId} apiUrl={apiUrl}
-        successUrl={returnUrl} today={today} initialCategory={initialCategory} />}
+        successUrl={returnUrl} today={today} startedAt={auto.startedAt} initialCategory={initialCategory} />}
     {record && <RemoveHistoryRecord apiUrl={apiUrl} returnUrl={returnUrl} version={record.version} kind="expense" />}
   </div>;
 }

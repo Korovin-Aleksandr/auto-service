@@ -27,6 +27,7 @@ export function useStagedCover({ autoId, ownershipId, coverImageId }: UseStagedC
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const mountedRef = useRef(true);
   const cleanupRef = useRef<{ draftUrl: string | null; stagedUrl: string | null }>({
     draftUrl: null,
     stagedUrl: null,
@@ -39,9 +40,13 @@ export function useStagedCover({ autoId, ownershipId, coverImageId }: UseStagedC
     };
   }, [draft, staged]);
 
-  useEffect(() => () => {
-    if (cleanupRef.current.draftUrl) URL.revokeObjectURL(cleanupRef.current.draftUrl);
-    if (cleanupRef.current.stagedUrl) URL.revokeObjectURL(cleanupRef.current.stagedUrl);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (cleanupRef.current.draftUrl) URL.revokeObjectURL(cleanupRef.current.draftUrl);
+      if (cleanupRef.current.stagedUrl) URL.revokeObjectURL(cleanupRef.current.stagedUrl);
+    };
   }, []);
 
   const coverApiUrl = `/api/autos/${autoId}/cover?ownershipId=${ownershipId}`;
@@ -79,6 +84,7 @@ export function useStagedCover({ autoId, ownershipId, coverImageId }: UseStagedC
         maxDimension: attachmentMaxDimensions.photo,
         crop,
       });
+      if (!mountedRef.current) return;
       const previewUrl = URL.createObjectURL(prepared.file);
       if (staged) URL.revokeObjectURL(staged.previewUrl);
       setStaged({ upload: prepared, previewUrl });
@@ -86,7 +92,7 @@ export function useStagedCover({ autoId, ownershipId, coverImageId }: UseStagedC
       URL.revokeObjectURL(draft.url);
       setDraft(null);
     } finally {
-      setPreparing(false);
+      if (mountedRef.current) setPreparing(false);
     }
   }
 

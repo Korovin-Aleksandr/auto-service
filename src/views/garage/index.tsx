@@ -11,6 +11,7 @@ import { attachmentThumbnailUrl, attachmentUrl } from '@/entities/attachment';
 import { autoUrl, type CatalogItem, type CatalogModel, type GarageAuto, type OwnedAuto } from '@/entities/auto';
 import { autoFuelTypeNames, formatFuelConsumption, profileFuelType } from '@/entities/fuel';
 import { AutoForms, CopyVin, PrimaryButton } from '@/features/auto';
+import { formatCalendarDate } from '@/shared/lib/calendar-date';
 import { formatRubles } from '@/shared/lib/ruble-amount';
 import { ScreenHeader } from '@/shared/ui/screen-header';
 
@@ -19,11 +20,6 @@ import styles from './garage.module.css';
 
 const number = new Intl.NumberFormat('ru-RU');
 const engineVolume = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1 });
-const date = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeZone: 'Europe/Moscow' });
-
-function formatCalendarDate(value: string) {
-  return date.format(new Date(value + 'T12:00:00Z'));
-}
 
 function title(item: OwnedAuto) {
   return item.brand + ' ' + item.model;
@@ -65,7 +61,7 @@ function AutoCover({ item, detailed = false }: { item: OwnedAuto; detailed?: boo
           : attachmentThumbnailUrl(item.id, item.coverImageId, item.ownershipId)}
         alt="" loading={detailed ? 'eager' : 'lazy'} decoding="async"
         fetchPriority={detailed ? 'high' : undefined} className={styles.coverImage} />
-      : <Image src="/auto-cover.webp" alt="" fill sizes={detailed ? '(max-width: 752px) 100vw, 720px'
+      : <Image src="/auto-cover.webp" alt="" fill preload={detailed} sizes={detailed ? '(max-width: 752px) 100vw, 720px'
         : '(max-width: 640px) 100vw, 360px'} className={styles.coverImage} />}
     {detailed ? <div className={styles.coverTitle}>
       <h2>{item.nickname || title(item)}</h2>

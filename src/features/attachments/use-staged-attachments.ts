@@ -11,9 +11,9 @@ import { RequestError, sendForm, sendJson } from '@/shared/lib/json-request';
 
 import { isSupportedAttachmentFile, isSupportedImageFile, prepareImageForUpload, type PreparedImageUpload } from './prepare-image';
 
-export type AttachmentLink = { eventId: string } | { fuelRecordId: string } | { expenseId: string };
+type AttachmentLink = { eventId: string } | { fuelRecordId: string } | { expenseId: string };
 
-export type StagedAttachmentItem = {
+type StagedAttachmentItem = {
   tempId: string;
   fileName: string;
   size: number;
@@ -23,7 +23,7 @@ export type StagedAttachmentItem = {
   prepared: Promise<PreparedImageUpload>;
 };
 
-export type UseStagedAttachmentsOptions = {
+type UseStagedAttachmentsOptions = {
   autoId: string;
   ownershipId: string;
   link: AttachmentLink;
@@ -111,11 +111,9 @@ export function useStagedAttachments({ autoId, ownershipId, link, quota, initial
 
   function removeStaged(tempId: string) {
     setError(null);
-    setPendingAdditions((current) => {
-      const target = current.find((entry) => entry.tempId === tempId);
-      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
-      return current.filter((entry) => entry.tempId !== tempId);
-    });
+    const target = cleanupUrlsRef.current.find((entry) => entry.tempId === tempId);
+    if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+    setPendingAdditions((current) => current.filter((entry) => entry.tempId !== tempId));
   }
 
   async function commit() {

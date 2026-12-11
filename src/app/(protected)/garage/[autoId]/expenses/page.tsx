@@ -29,8 +29,10 @@ async function ExpensesContent({ params, searchParams }: PageProps<'/garage/[aut
   if (search.edit !== undefined) {
     const id = autoIdSchema.safeParse(search.edit);
     if (!id.success) notFound();
-    const record = await readManualExpense(scope, id.data).catch(historyNotFound);
-    const attachments = await listAttachments(scope, { expenseId: record.id });
+    const [record, attachments] = await Promise.all([
+      readManualExpense(scope, id.data).catch(historyNotFound),
+      listAttachments(scope, { expenseId: id.data }),
+    ]);
     if (item.status === 'ended') return <ExpenseDetails auto={item} record={record} attachments={attachments} />;
     return <ExpenseEditor auto={item} today={garageToday()} returnUrl={localHref(search.returnTo) ?? statistics}
       record={record} attachments={attachments} />;

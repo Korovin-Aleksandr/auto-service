@@ -10,12 +10,34 @@ import { GarageError } from '@/server/garage/access';
 const imageMimeTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const documentMimeTypes = new Set(['application/pdf']);
 
-/** Ограничение на число пикселей защищает от decompression bomb. */
-const maxInputPixels = 100_000_000;
+/** Ограничение на число пикселей защищает от decompression bomb (~40 МП). */
+const maxInputPixels = 40_000_000;
+const maxConcurrentImages = 4;
 
-export type AttachmentFileKind = 'image' | 'document';
+sharp.concurrency(2);
+sharp.cache(false);
 
-export type ProcessedImage = {
+let activeImages = 0;
+const imageQueue: Array<() => void> = [];
+
+async function withImageSlot<T>(task: () => Promise<T>): Promise<T> {
+  if (activeImages >= maxConcurrentImages) {
+    await new Promise<void>((resolve) => {
+      imageQueue.push(resolve);
+    });
+  }
+  activeImages += 1;
+  try {
+    return await task();
+  } finally {
+    activeImages -= 1;
+    imageQueue.shift()?.();
+  }
+}
+
+type AttachmentFileKind = 'image' | 'document';
+
+type ProcessedImage = {
   data: Buffer;
   thumbnail: Buffer;
   mimeType: 'image/webp';
@@ -36,14 +58,22 @@ export async function detectFileKind(buffer: Buffer): Promise<{ kind: Attachment
   throw validationError('Поддерживаются только изображения JPEG, PNG, WebP и документы PDF.');
 }
 
-export type ProcessedPhotoKind = 'avatar' | 'photo';
+type ProcessedPhotoKind = 'avatar' | 'photo';
 
 /**
  * Кадрирует по выбранной пользователем области, нормализует ориентацию по EXIF,
  * удаляет метаданные/геоданные и сохраняет результат в WebP с миниатюрой.
  * Миниатюра строится из уже уменьшенного основного WebP, чтобы декодировать оригинал один раз.
  */
-export async function processImage(
+export function processImage(
+  buffer: Buffer,
+  crop: CropArea | undefined,
+  photoKind: ProcessedPhotoKind,
+): Promise<ProcessedImage> {
+  return withImageSlot(() => runProcessImage(buffer, crop, photoKind));
+}
+
+async function runProcessImage(
   buffer: Buffer,
   crop: CropArea | undefined,
   photoKind: ProcessedPhotoKind,

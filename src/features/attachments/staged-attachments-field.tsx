@@ -45,6 +45,7 @@ export function StagedAttachmentsField({
 }: StagedAttachmentsFieldProps) {
   const picker = useRef<HTMLInputElement>(null);
   const preview = useRef<HTMLDialogElement>(null);
+  const pointerDownOnBackdrop = useRef(false);
   const [type, setType] = useState<AttachmentType>(types[0]);
   const [opened, setOpened] = useState<OpenedPreview | null>(null);
 
@@ -69,8 +70,15 @@ export function StagedAttachmentsField({
     preview.current?.showModal();
   }
 
+  function handleBackdropPointerDown(event: React.PointerEvent<HTMLDialogElement>) {
+    pointerDownOnBackdrop.current = event.target === event.currentTarget;
+  }
+
   function handleBackdropClick(event: React.MouseEvent<HTMLDialogElement>) {
-    if (event.target === event.currentTarget) preview.current?.close();
+    if (pointerDownOnBackdrop.current && event.target === event.currentTarget) {
+      preview.current?.close();
+    }
+    pointerDownOnBackdrop.current = false;
   }
 
   const hasItems = controller.persistedItems.length > 0 || controller.pendingAdditions.length > 0;
@@ -135,7 +143,7 @@ export function StagedAttachmentsField({
       {controller.error && <p className={styles.error} role="alert">{controller.error}</p>}
 
       <dialog ref={preview} className={styles.lightbox} role="dialog" aria-modal="true" aria-label="Просмотр фото"
-        onClick={handleBackdropClick}>
+        onClose={() => setOpened(null)} onPointerDown={handleBackdropPointerDown} onClick={handleBackdropClick}>
         {opened && <>
           <button type="button" className={styles.lightboxClose} aria-label="Закрыть"
             onClick={() => preview.current?.close()}>

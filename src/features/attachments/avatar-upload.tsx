@@ -1,6 +1,7 @@
 'use client';
 
 import { Trash2, UserRound } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { startTransition, useEffect, useRef, useState } from 'react';
 
@@ -9,8 +10,12 @@ import { allowedImageMimeTypes, attachmentMaxDimensions, avatarUrl, maxAttachmen
 import { RequestError, sendForm, sendJson } from '@/shared/lib/json-request';
 
 import styles from './attachments.module.css';
-import { ImageCropModal } from './image-crop-modal';
 import { isSupportedImageFile, prepareImageForUpload } from './prepare-image';
+
+const ImageCropModal = dynamic(
+  () => import('./image-crop-modal').then((mod) => mod.ImageCropModal),
+  { ssr: false },
+);
 
 type AvatarUploadProps = {
   hasAvatar: boolean;

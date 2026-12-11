@@ -9,6 +9,7 @@ import { authJson } from '@/server/auth/responses';
 import { GarageError } from '@/server/garage/access';
 import { garageId, handleGarageRequest } from '@/server/garage/http';
 
+import { checkUploadRateLimit } from './rate-limit';
 import { getObject } from './s3';
 import {
   clearCoverImage, deleteAttachment, deleteAvatar, getAttachmentForReadByIds, getAvatar, listAttachments,
@@ -34,13 +35,46 @@ function etagMatches(headerValue: string | null, etag: string): boolean {
   });
 }
 
-async function readUploadForm(request: Request) {
-  const contentLength = Number(request.headers.get('content-length') ?? 0);
-  if (contentLength > maxAttachmentSizeBytes + 65_536) {
-    throw new GarageError(400, 'VALIDATION_ERROR', 'Файл больше 25 МБ.', { file: ['Файл больше 25 МБ.'] });
+const maxUploadFormBytes = maxAttachmentSizeBytes + 65_536;
+
+class BodyTooLargeError extends Error {}
+
+async function parseBoundedFormData(request: Request) {
+  const rawLength = request.headers.get('content-length');
+  if (rawLength !== null) {
+    const contentLength = Number(rawLength);
+    if (!Number.isFinite(contentLength) || contentLength > maxUploadFormBytes) {
+      throw new GarageError(400, 'VALIDATION_ERROR', 'Файл больше 25 МБ.', { file: ['Файл больше 25 МБ.'] });
+    }
   }
-  const form = await request.formData().catch(() => null);
-  if (!form) throw new GarageError(400, 'VALIDATION_ERROR', 'Не удалось прочитать форму загрузки.');
+  if (!request.body) {
+    throw new GarageError(400, 'VALIDATION_ERROR', 'Не удалось прочитать форму загрузки.');
+  }
+
+  let totalBytes = 0;
+  const limited = request.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      totalBytes += chunk.byteLength;
+      if (totalBytes > maxUploadFormBytes) {
+        controller.error(new BodyTooLargeError());
+        return;
+      }
+      controller.enqueue(chunk);
+    },
+  }));
+
+  try {
+    return await new Response(limited, { headers: request.headers }).formData();
+  } catch (error) {
+    if (error instanceof BodyTooLargeError || totalBytes > maxUploadFormBytes) {
+      throw new GarageError(400, 'VALIDATION_ERROR', 'Файл больше 25 МБ.', { file: ['Файл больше 25 МБ.'] });
+    }
+    throw new GarageError(400, 'VALIDATION_ERROR', 'Не удалось прочитать форму загрузки.');
+  }
+}
+
+async function readUploadForm(request: Request) {
+  const form = await parseBoundedFormData(request);
   const file = form.get('file');
   if (!(file instanceof File) || !file.size) {
     throw new GarageError(400, 'VALIDATION_ERROR', 'Выберите файл.', { file: ['Выберите файл.'] });
@@ -124,6 +158,7 @@ export function attachmentsHttp(request: Request, autoId: string) {
     });
 
     if (request.method === 'POST') {
+      checkUploadRateLimit(actor.id);
       const input = await readUploadForm(request);
       const created = await uploadAttachment(scope, input, input.link);
       return authJson({ attachment: created }, { status: 201 });
@@ -172,6 +207,7 @@ export function coverHttp(request: Request, autoId: string) {
 
     const contentType = request.headers.get('content-type') ?? '';
     if (contentType.includes('multipart/form-data')) {
+      checkUploadRateLimit(actor.id);
       const input = await readUploadForm(request);
       if (input.type !== 'auto_photo') {
         throw new GarageError(400, 'VALIDATION_ERROR', 'Обложкой может быть только фото автомобиля.');
@@ -190,6 +226,7 @@ export function coverHttp(request: Request, autoId: string) {
 export function avatarHttp(request: Request) {
   return handleGarageRequest(request, async (actor) => {
     if (request.method === 'POST') {
+      checkUploadRateLimit(actor.id);
       const input = await readUploadForm(request);
       if (input.type !== 'user_avatar') {
         throw new GarageError(400, 'VALIDATION_ERROR', 'Неподдерживаемый тип вложения.');

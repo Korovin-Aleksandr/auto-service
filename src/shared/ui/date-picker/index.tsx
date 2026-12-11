@@ -1,17 +1,24 @@
 'use client';
 
-import { DayPicker, Select, type Labels } from '@daypicker/react';
-import dayPickerStyles from '@daypicker/react/style.module.css';
 import { format, isValid, parseISO } from 'date-fns';
-import { ru } from 'date-fns/locale';
 import { CalendarDays, X } from 'lucide-react';
-import { useId, useRef, useState, type ComponentProps, type ComponentPropsWithRef } from 'react';
+import dynamic from 'next/dynamic';
+import {
+  useId, useRef, useState,
+  type ChangeEvent, type ComponentPropsWithRef, type MouseEvent, type PointerEvent,
+} from 'react';
 
 import styles from './date-picker.module.css';
+
+const CalendarPanel = dynamic(
+  () => import('./calendar-panel').then((mod) => mod.CalendarPanel),
+  { ssr: false },
+);
 
 const isoPattern = /^\d{4}-\d{2}-\d{2}$/;
 const displayFormat = 'dd.MM.yyyy';
 const valueFormat = 'yyyy-MM-dd';
+const defaultStartMonth = parseISO('1886-01-01');
 
 function parseDate(value: string) {
   if (!isoPattern.test(value) || value.startsWith('0000')) return undefined;
@@ -27,32 +34,6 @@ function readInput(value: string) {
   return parseDate(iso) ? iso : value;
 }
 
-const labels: Partial<Labels> = {
-  labelNav: () => 'Навигация по календарю',
-  labelMonthDropdown: () => 'Месяц',
-  labelYearDropdown: () => 'Год',
-  labelNext: () => 'Следующий месяц',
-  labelPrevious: () => 'Предыдущий месяц',
-  labelDayButton: (day, { today, selected }) =>
-    format(day, 'EEEE, d MMMM yyyy', { locale: ru }) +
-    (today ? ', сегодня' : '') + (selected ? ', выбрано' : ''),
-};
-
-const classNames = {
-  ...dayPickerStyles,
-  day_button: dayPickerStyles.day_button + ' ' + styles.dayButton,
-  selected: dayPickerStyles.selected + ' ' + styles.selected,
-  dropdown_root: dayPickerStyles.dropdown_root + ' ' + styles.dropdown,
-  caption_label: dayPickerStyles.caption_label + ' ' + styles.caption,
-};
-
-function CalendarSelect(props: ComponentProps<typeof Select>) {
-  const id = useId();
-  return <Select {...props} id={props.id ?? id} />;
-}
-
-const calendarComponents = { Select: CalendarSelect };
-
 type DatePickerProps = Pick<ComponentPropsWithRef<'input'>,
   'id' | 'name' | 'onBlur' | 'ref' | 'required' | 'disabled' | 'aria-invalid' | 'aria-describedby'
 > & {
@@ -65,6 +46,7 @@ type DatePickerProps = Pick<ComponentPropsWithRef<'input'>,
 
 export function DatePicker({ label, value, min, max, onChange, ...inputProps }: DatePickerProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const pointerDownOnBackdrop = useRef(false);
   const titleId = useId();
   const dialogId = useId();
   const [open, setOpen] = useState(false);
@@ -74,11 +56,36 @@ export function DatePicker({ label, value, min, max, onChange, ...inputProps }: 
   const selectionInRange = selected && (!earliest || selected >= earliest) && (!latest || selected <= latest)
     ? selected
     : undefined;
-  const startMonth = earliest ?? parseISO('1886-01-01');
+  const baseStartMonth = earliest ?? defaultStartMonth;
+  const startMonth = selected && !earliest && selected < baseStartMonth ? selected : baseStartMonth;
 
   function openCalendar() {
-    dialog.current?.showModal();
+    if (dialog.current && !dialog.current.open) dialog.current.showModal();
     setOpen(true);
+  }
+
+  function closeCalendar() {
+    dialog.current?.close();
+  }
+
+  function handleInputChange(event: ChangeEvent<HTMLInputElement>) {
+    onChange(readInput(event.currentTarget.value));
+  }
+
+  function handleSelect(isoDate: string) {
+    onChange(isoDate);
+    closeCalendar();
+  }
+
+  function handleDialogPointerDown(event: PointerEvent<HTMLDialogElement>) {
+    pointerDownOnBackdrop.current = event.target === event.currentTarget;
+  }
+
+  function handleDialogClick(event: MouseEvent<HTMLDialogElement>) {
+    if (pointerDownOnBackdrop.current && event.target === event.currentTarget) {
+      closeCalendar();
+    }
+    pointerDownOnBackdrop.current = false;
   }
 
   return (
@@ -91,7 +98,7 @@ export function DatePicker({ label, value, min, max, onChange, ...inputProps }: 
         autoComplete="off"
         placeholder="ДД.ММ.ГГГГ"
         value={selected ? format(selected, displayFormat) : value}
-        onChange={(event) => onChange(readInput(event.currentTarget.value))}
+        onChange={handleInputChange}
       />
       <button
         type="button"
@@ -105,37 +112,28 @@ export function DatePicker({ label, value, min, max, onChange, ...inputProps }: 
       >
         <CalendarDays size={19} aria-hidden="true" />
       </button>
-      <dialog id={dialogId} ref={dialog} className={styles.dialog} aria-labelledby={titleId} onClose={() => setOpen(false)}>
+      <dialog
+        id={dialogId}
+        ref={dialog}
+        className={styles.dialog}
+        aria-labelledby={titleId}
+        onClose={() => setOpen(false)}
+        onPointerDown={handleDialogPointerDown}
+        onClick={handleDialogClick}
+      >
         <div className={styles.header}>
           <h2 id={titleId}>{label}</h2>
-          <button type="button" className={styles.close} aria-label="Закрыть календарь" onClick={() => dialog.current?.close()}>
+          <button type="button" className={styles.close} aria-label="Закрыть календарь" onClick={closeCalendar}>
             <X size={20} aria-hidden="true" />
           </button>
         </div>
         {open && (
-          <DayPicker
-            mode="single"
-            required
-            className={styles.calendar}
-            classNames={classNames}
-            components={calendarComponents}
-            labels={labels}
-            locale={ru}
-            today={latest}
+          <CalendarPanel
             selected={selectionInRange}
-            onSelect={(day) => {
-              onChange(format(day, valueFormat));
-              dialog.current?.close();
-            }}
-            defaultMonth={selectionInRange ?? latest}
-            startMonth={selected && !earliest && selected < startMonth ? selected : startMonth}
-            endMonth={latest}
-            disabled={[...(earliest ? [{ before: earliest }] : []), ...(latest ? [{ after: latest }] : [])]}
-            captionLayout="dropdown"
-            navLayout="around"
-            reverseYears
-            fixedWeeks
-            autoFocus
+            earliest={earliest}
+            latest={latest}
+            startMonth={startMonth}
+            onSelect={handleSelect}
           />
         )}
       </dialog>

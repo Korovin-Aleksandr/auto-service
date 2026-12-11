@@ -17,6 +17,7 @@ export function PrimaryButton({ id }: PrimaryButtonProps) {
   const [error, setError] = useState('');
 
   async function makePrimary() {
+    if (saving) return;
     setSaving(true);
     setError('');
     try {
@@ -30,7 +31,7 @@ export function PrimaryButton({ id }: PrimaryButtonProps) {
   }
 
   return <>
-    <button className={styles.secondary} disabled={saving} onClick={makePrimary}>
+    <button type="button" className={styles.secondary} disabled={saving} onClick={makePrimary}>
       {saving ? 'Сохранение…' : 'Сделать основным'}
     </button>
     {error && <p className={styles.notice} role="alert">{error}</p>}

@@ -1,6 +1,7 @@
 'use client';
 
 import { Package, Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { useFieldArray, useFormState, type UseFormReturn } from 'react-hook-form';
 
 import { eventItemTypes, type EventInput } from '@/entities/auto-event';
@@ -15,12 +16,14 @@ type EventItemsProps = Pick<UseFormReturn<EventInput>, 'control' | 'register'> &
 export function EventItems({ control, register, error }: EventItemsProps) {
   const { errors } = useFormState({ control, name: 'items' });
   const { fields, append, remove } = useFieldArray({ control, name: 'items' });
+  const [open, setOpen] = useState(fields.length > 0);
 
   function addItem() {
+    setOpen(true);
     append({ type: 'work', name: '', manufacturer: '', partNumber: '', quantity: '', description: '' });
   }
 
-  return <details className={styles.section} open={fields.length ? true : undefined}>
+  return <details className={styles.section} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary className={styles.summary}>
       <Package size={18} aria-hidden="true" /> Работы и запчасти
       {!!fields.length && <span className={styles.count}>{fields.length}</span>}

@@ -1,13 +1,18 @@
 'use client';
 
 import { ImagePlus, Trash2 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useRef } from 'react';
 
 import { allowedImageMimeTypes, attachmentUrl } from '@/entities/attachment';
 
 import styles from './attachments.module.css';
-import { ImageCropModal } from './image-crop-modal';
 import type { StagedCoverController } from './use-staged-cover';
+
+const ImageCropModal = dynamic(
+  () => import('./image-crop-modal').then((mod) => mod.ImageCropModal),
+  { ssr: false },
+);
 
 type StagedCoverFieldProps = {
   autoId: string;

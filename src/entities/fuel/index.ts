@@ -31,7 +31,9 @@ export const fuelSchema = z.strictObject({
   }))
     .refine((value) => /[1-9]/.test(value), 'Количество топлива должно быть больше нуля.'),
   pricePerLiter: z.number({ error: 'Укажите цену за литр в копейках.' })
-    .int({ error: 'Укажите цену в целых копейках.', abort: true }).positive('Цена должна быть больше нуля.'),
+    .int({ error: 'Укажите цену в целых копейках.', abort: true })
+    .positive('Цена должна быть больше нуля.')
+    .max(maxRubleAmountKopecks, 'Цена за литр слишком велика.'),
   distanceKm: decimal.pipe(z.string().regex(/^\d{1,9}(?:\.\d)?$/, 'Укажите пройденное расстояние с точностью до одного знака.'))
     .refine((value) => /[1-9]/.test(value), 'Расстояние должно быть больше нуля.'),
   odometer: z.number().int().min(0).max(9_999_999).nullish(),

@@ -8,8 +8,8 @@ import { getDb, type Transaction } from '@/server/db';
 import { auto, expense, fuelRecord } from '@/server/db/schema';
 import { GarageError, inaccessible } from '@/server/garage/access';
 import { garageDate } from '@/server/garage/autos';
-import { lockHistoryPeriod, staleRecord } from '@/server/garage/history-access';
-import { syncFuelMileage, type MileageScope } from '@/server/mileage/store';
+import { assertFuelDate, lockHistoryPeriod, staleRecord, type MileageScope } from '@/server/garage/history-access';
+import { syncFuelMileage } from '@/server/mileage/store';
 
 import { findFuelRecord, fuelRecordDto, scopedFuelRecords, type FuelRow } from './history';
 
@@ -29,9 +29,11 @@ function refuelingTimeConflict() {
 
 // Covers the race between the pre-check above and the unique index in a concurrent transaction.
 function isRefuelingTimeConflict(error: unknown) {
-  return typeof error === 'object' && error !== null
-    && (error as { code?: unknown }).code === '23505'
-    && (error as { constraint?: unknown }).constraint === 'fuel_record_ownership_time_key';
+  const candidate = typeof error === 'object' && error !== null && 'cause' in error && error.cause
+    ? error.cause : error;
+  return typeof candidate === 'object' && candidate !== null
+    && (candidate as { code?: unknown }).code === '23505'
+    && (candidate as { constraint?: unknown }).constraint === 'fuel_record_ownership_time_key';
 }
 
 async function withRefuelingTimeConflict<T>(action: Promise<T>): Promise<T> {
@@ -44,11 +46,11 @@ async function withRefuelingTimeConflict<T>(action: Promise<T>): Promise<T> {
 }
 
 async function fuelRecordForWrite(tx: Transaction, scope: MileageScope, id: string, version: number) {
-  await lockHistoryPeriod(tx, scope);
+  const period = await lockHistoryPeriod(tx, scope);
   const record = await findFuelRecord(tx, scope, id);
   if (!record) throw inaccessible();
   if (record.version !== version) throw staleRecord();
-  return record;
+  return { record, startedAt: period.startedAt };
 }
 
 function fuelForWrite(scope: MileageScope, id: string, version: number) {
@@ -81,7 +83,7 @@ function refuelingFuelType(profileType: AutoFuelType, selected?: FuelType): Fuel
 
 export function addFuelRecord(scope: MileageScope, data: CreateFuel) {
   return withRefuelingTimeConflict(getDb().transaction(async (tx) => {
-    await lockHistoryPeriod(tx, scope);
+    const period = await lockHistoryPeriod(tx, scope);
     const {
       requestId: id, refueledAt, pricePerLiter, confirmMileage,
       fuelType: selectedFuel, gasStation, description, liters, distanceKm, odometer
@@ -98,6 +100,7 @@ export function addFuelRecord(scope: MileageScope, data: CreateFuel) {
       liters, distanceKm, odometer, fuelType: refuelingFuelType(profileType, selectedFuel), gasStation: gasStation ?? null, description: description ?? null,
       refueledAt: new Date(refueledAt), pricePerLiter: BigInt(pricePerLiter),
     };
+    assertFuelDate(values.refueledAt, period.startedAt);
     const ownership = { autoId: scope.autoId, ownershipId: scope.ownershipId, authorId: scope.userId };
     await assertUniqueRefuelingTime(tx, scope, values.refueledAt, id);
     const date = garageDate(values.refueledAt);
@@ -121,8 +124,9 @@ export function editFuelRecord(scope: MileageScope, id: string, data: EditFuel) 
       version, refueledAt, pricePerLiter, confirmMileage,
       fuelType: selectedFuel, gasStation, description, liters, distanceKm, odometer
     } = data;
-    const existing = await fuelRecordForWrite(tx, scope, id, version);
-    const profileType = existing.fuelType === 'diesel' ? 'diesel' : 'gasoline';
+    const { record: existing, startedAt } = await fuelRecordForWrite(tx, scope, id, version);
+    const [profile] = await tx.select({ fuelType: auto.fuelType }).from(auto).where(eq(auto.id, scope.autoId));
+    const profileType = profileFuelType(profile?.fuelType) ?? (existing.fuelType === 'diesel' ? 'diesel' : 'gasoline');
     const values = {
       liters, distanceKm, fuelType: refuelingFuelType(profileType, selectedFuel ?? existing.fuelType),
       odometer: odometer === undefined ? existing.odometer : odometer,
@@ -130,6 +134,7 @@ export function editFuelRecord(scope: MileageScope, id: string, data: EditFuel) 
       gasStation: gasStation === undefined ? existing.gasStation : gasStation,
       description: description === undefined ? existing.description : description,
     };
+    assertFuelDate(values.refueledAt, startedAt);
     if (existing.refueledAt.getTime() !== values.refueledAt.getTime()) {
       await assertUniqueRefuelingTime(tx, scope, values.refueledAt, id);
     }

@@ -40,6 +40,7 @@ export function FuelEditorForm({
       detailUrl={detailUrl}
       showGasolineGrades={showGasolineGrades}
       today={today}
+      startedAt={auto.startedAt}
       initialTime={initialTime}
       record={record}
       extraSection={
