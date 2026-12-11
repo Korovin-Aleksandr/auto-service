@@ -83,7 +83,7 @@ type FuelEditorProps = {
 export function FuelEditor({ auto, statistics, returnTo, today, initialTime, record, attachments }: FuelEditorProps) {
   const base = `/api/autos/${auto.id}/fuel`;
   const query = `?ownershipId=${auto.ownershipId}`;
-  const fuelType = record ? profileFuelType(record.fuelType) : profileFuelType(auto.fuelType);
+  const fuelType = profileFuelType(auto.fuelType) ?? (record ? profileFuelType(record.fuelType) : null);
   if (!fuelType) return <section className={styles.panel}>
     <p>Укажите топливо в характеристиках автомобиля, чтобы добавить заправку.</p>
     <Link className={styles.primary} href={autoUrl(auto.id, auto.ownershipId, '/settings')}>Открыть настройки автомобиля</Link>
@@ -95,7 +95,8 @@ export function FuelEditor({ auto, statistics, returnTo, today, initialTime, rec
       ? <FuelEditorForm auto={auto} record={record} attachments={attachments ?? []} historyApi={base + query}
         detailUrl={detailUrl} showGasolineGrades={fuelType === 'gasoline'} today={today} initialTime={initialTime} />
       : <FuelForm key={auto.ownershipId} historyApi={base + query}
-        detailUrl={detailUrl} showGasolineGrades={fuelType === 'gasoline'} today={today} initialTime={initialTime} />}
+        detailUrl={detailUrl} showGasolineGrades={fuelType === 'gasoline'} today={today} startedAt={auto.startedAt}
+        initialTime={initialTime} />}
     {record && <RemoveFuel apiUrl={`${base}/${record.id}${query}`}
       returnUrl={returnTo ?? statistics} version={record.version} hasOdometer={record.odometer !== null} />}
   </div>;

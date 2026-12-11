@@ -63,8 +63,8 @@ src/
     auto/                # VIN/поля автомобиля, схемы create/edit/finish, каталог, OwnedAuto
     auto-event/          # схемы и DTO событий, единого журнала и ревизий
     analytics/           # периоды, фильтры и DTO аналитики и статистики
-    expense/, fuel/      # категории, схемы, DTO и чистый расчёт топливных показателей
-    mileage/             # схемы и DTO показаний одометра
+    expense/, fuel/      # категории, схемы, DTO, @x-адаптеры и чистый расчёт топливных показателей
+    mileage/             # схемы, DTO и @x-адаптеры показаний одометра
     profile/             # editProfileSchema, ProfileDto
     session/             # auth-схемы (sign-up/sign-in/reset/change), AuthDto, AuthSessionDto
   shared/
@@ -75,9 +75,10 @@ src/
       modal/             # доступный диалог и нижняя панель
       page-loader/       # индикатор загрузки
     lib/
-      calendar-date/     # календарная дата YYYY-MM-DD (zod-схема)
+      calendar-date/     # календарная дата YYYY-MM-DD (zod-схема, форматирование)
       json-request/      # fetch-обёртки sendJson/sendForm + RequestError
       form-errors/       # applyRequestError для RHF
+      local-href/        # безопасная нормализация локальных returnTo-ссылок
       ruble-amount/      # валидация суммы и форматирование рублей
   server/
     attachments/         # S3 (RustFS), обработка изображений (sharp), лимитер, сервис и http-handlers

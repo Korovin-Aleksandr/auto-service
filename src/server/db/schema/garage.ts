@@ -83,6 +83,7 @@ export const autoOwnership = pgTable('auto_ownerships', {
   uniqueIndex('auto_ownership_primary_user_key').on(table.userId).where(sql`${table.isPrimary}`),
   index('auto_ownership_user_auto_idx').on(table.userId, table.autoId),
   index('auto_ownership_auto_idx').on(table.autoId),
+  index('auto_ownership_cover_image_idx').on(table.coverImageId),
   check('auto_ownership_status_check', sql`
     (${table.status} = 'active' and ${table.endedAt} is null and ${table.saleMileage} is null and ${table.salePrice} is null)
     or (${table.status} = 'ended' and ${table.endedAt} is not null and ${table.endedAt} >= ${table.startedAt} and not ${table.isPrimary})

@@ -19,8 +19,13 @@ const gasolineGradeSchema = z.enum(gasolineGradeIds);
 
 export type FuelDraft = z.input<typeof draftSchema>;
 
-export function fuelFormSchema(original: string, showGasolineGrades: boolean) {
+export function fuelFormSchema(original: string, showGasolineGrades: boolean, startedAt?: string) {
+  const originalTimestamp = Date.parse(original) || 0;
   return draftSchema.transform((values, ctx) => {
+    if (startedAt && values.date < startedAt) {
+      ctx.addIssue({ code: 'custom', path: ['date'], message: 'Дата заправки не может быть раньше начала владения.' });
+      return z.NEVER;
+    }
     const refueledAt = resolveMoscowTime(values.date, values.time, original);
     const price = rubleAmountSchema.safeParse(values.pricePerLiter);
     const fuelGrade = showGasolineGrades ? gasolineGradeSchema.safeParse(values.fuelType) : undefined;
@@ -31,14 +36,21 @@ export function fuelFormSchema(original: string, showGasolineGrades: boolean) {
     });
     if (!refueledAt || !price.success || price.data === null || fuelGrade?.success === false) return z.NEVER;
 
+    const parsedTimestamp = Date.parse(refueledAt);
+    const now = Date.now();
+    // Avoid false client rejection when the device clock lags behind the server-issued initial timestamp.
+    const validatedRefueledAt = parsedTimestamp > now && parsedTimestamp <= originalTimestamp
+      ? new Date(now).toISOString()
+      : refueledAt;
+
     const result = fuelSchema.safeParse({
-      refueledAt,
+      refueledAt: validatedRefueledAt,
       fuelType: fuelGrade?.data,
       liters: values.liters,
       pricePerLiter: price.data,
       distanceKm: values.distanceKm,
     });
-    if (result.success) return result.data;
+    if (result.success) return { ...result.data, refueledAt };
     for (const issue of result.error.issues) {
       ctx.addIssue({ code: 'custom', path: issue.path[0] === 'refueledAt' ? ['time'] : issue.path, message: issue.message });
     }

@@ -11,13 +11,13 @@ import { addMileage, editMileage, listMileage, removeMileage } from './history';
 export function mileageHttp(request: Request, autoId: string) {
   return handleGarageRequest(request, async (actor) => {
     const search = new URL(request.url).searchParams;
-    const { scope } = await getHistoryAuto(actor.id, autoId, search.get('ownershipId') ?? undefined);
+    const { item, scope } = await getHistoryAuto(actor.id, autoId, search.get('ownershipId') ?? undefined);
     if (request.method === 'POST') {
       return authJson(await addMileage(scope, await readGarageBody(request, createMileageSchema)), { status: 201 });
     }
     const page = mileagePageSchema.safeParse(search.get('page') ?? undefined);
     if (!page.success) throw new GarageError(400, 'VALIDATION_ERROR', 'Номер страницы указан неверно.');
-    return authJson(await listMileage(scope, page.data));
+    return authJson(await listMileage(scope, page.data, item));
   });
 }
 

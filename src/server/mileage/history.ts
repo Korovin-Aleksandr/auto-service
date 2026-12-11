@@ -6,16 +6,49 @@ import type { CreateMileage, EditMileage, MileageReading } from '@/entities/mile
 import { getDb, type Transaction } from '@/server/db';
 import { mileageRecord } from '@/server/db/schema';
 import { inaccessible } from '@/server/garage/access';
-import { assertHistoryDate, lockHistoryPeriod, staleRecord } from '@/server/garage/history-access';
+import {
+  assertHistoryDate, clampRangeToOwnership, lockHistoryPeriod, staleRecord,
+  type MileageScope, type OwnershipDateBounds,
+} from '@/server/garage/history-access';
 
-import { assertMileageSequence, mileageAscending, mileageDescending, scopedMileage, type MileageScope } from './store';
+import { assertMileageSequence, mileageAscending, mileageDescending, scopedMileage } from './store';
 
 const pageSize = 25;
 
 type MileageHistoryQuery = { page: number; recordId?: string; from?: string; to?: string };
 
-export function listMileage(scope: MileageScope, page: number, recordId?: string) {
-  return readMileagePage(getDb(), scope, { page, recordId });
+export function listMileage(scope: MileageScope, page: number, bounds?: OwnershipDateBounds) {
+  if (!bounds) return readMileagePage(getDb(), scope, { page });
+  const range = clampRangeToOwnership({}, bounds);
+  if (!range) return Promise.resolve({ readings: [], hasNext: false });
+  return readMileagePage(getDb(), scope, { page, ...range });
+}
+
+export async function readMileageRecord(scope: MileageScope, recordId: string): Promise<MileageReading | null> {
+  const db = getDb();
+  const [row] = await db.select().from(mileageRecord).where(and(scopedMileage(scope), eq(mileageRecord.id, recordId)));
+  if (!row) return null;
+
+  const sourceOrder = sql`case ${mileageRecord.source} when 'purchase' then 0 when 'sale' then 2 else 1 end`;
+  const rowSourceOrder = row.source === 'purchase' ? 0 : row.source === 'sale' ? 2 : 1;
+  const order = sql`(${mileageRecord.recordedAt}, ${sourceOrder}, ${mileageRecord.createdAt}, ${mileageRecord.id})`;
+  const target = sql`(${row.recordedAt}::date, ${rowSourceOrder}, ${row.createdAt.toISOString()}::timestamptz, ${row.id}::uuid)`;
+  const [previous] = await db.select({ mileage: mileageRecord.mileage }).from(mileageRecord)
+    .where(and(scopedMileage(scope), sql`${order} < ${target}`))
+    .orderBy(...mileageDescending).limit(1);
+
+  return {
+    id: row.id,
+    eventId: row.eventId,
+    fuelRecordId: row.fuelRecordId,
+    mileage: row.mileage,
+    recordedAt: row.recordedAt,
+    createdAt: row.createdAt.toISOString(),
+    source: row.source,
+    note: row.note,
+    version: row.version,
+    lowerThanPrevious: previous !== undefined && row.mileage < previous.mileage,
+  };
 }
 
 export async function readMileagePage(db: Pick<Transaction, 'select'>, scope: MileageScope, query: MileageHistoryQuery) {
@@ -60,7 +93,8 @@ export async function readMileagePage(db: Pick<Transaction, 'select'>, scope: Mi
 export async function addMileage(scope: MileageScope, data: CreateMileage) {
   assertHistoryDate(data.recordedAt, 'recordedAt');
   return getDb().transaction(async (tx) => {
-    await lockHistoryPeriod(tx, scope);
+    const period = await lockHistoryPeriod(tx, scope);
+    assertHistoryDate(data.recordedAt, 'recordedAt', period.startedAt);
     const match = manualReading(scope, data.requestId);
     const [existing] = await tx.select({ id: mileageRecord.id }).from(mileageRecord).where(match);
     if (existing) return existing;
@@ -83,7 +117,8 @@ function manualReading(scope: MileageScope, id: string) {
 export async function editMileage(scope: MileageScope, id: string, data: EditMileage) {
   assertHistoryDate(data.recordedAt, 'recordedAt');
   await getDb().transaction(async (tx) => {
-    await lockHistoryPeriod(tx, scope);
+    const period = await lockHistoryPeriod(tx, scope);
+    assertHistoryDate(data.recordedAt, 'recordedAt', period.startedAt);
     const match = manualReading(scope, id);
     const [existing] = await tx.select().from(mileageRecord).where(match);
     if (!existing) throw inaccessible();

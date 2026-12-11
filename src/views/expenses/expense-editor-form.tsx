@@ -33,6 +33,7 @@ export function ExpenseEditorForm({ auto, record, attachments, apiUrl, successUr
       apiUrl={apiUrl}
       successUrl={successUrl}
       today={today}
+      startedAt={auto.startedAt}
       record={record}
       extraSection={
         <section className={styles.details}>

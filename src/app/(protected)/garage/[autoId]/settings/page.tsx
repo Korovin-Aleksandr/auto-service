@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 
+import { getSupportEmail } from '@/server/garage/access';
 import { garageToday } from '@/server/garage/autos';
 import { listBrands, listModels } from '@/server/garage/catalog';
 import { PageLoader } from '@/shared/ui/page-loader';
@@ -13,7 +14,7 @@ async function AutoSettingsContent({ params, searchParams }: PageProps<'/garage/
   if (item.status === 'ended') return <ArchivedAutoDetails item={item} />;
 
   const [brands, models] = await Promise.all([listBrands(), listModels()]);
-  return <AutoEditor item={item} brands={brands} models={models} today={garageToday()} />;
+  return <AutoEditor item={item} brands={brands} models={models} today={garageToday()} supportEmail={getSupportEmail()} />;
 }
 
 export default function AutoSettingsPage(props: PageProps<'/garage/[autoId]/settings'>) {

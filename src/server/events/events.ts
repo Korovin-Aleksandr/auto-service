@@ -13,10 +13,14 @@ import { getDb, type Transaction } from '@/server/db';
 import { autoEvent, eventItem, eventRevision, expense } from '@/server/db/schema';
 import { syncEventExpense } from '@/server/expenses/event-expense';
 import { GarageError, inaccessible } from '@/server/garage/access';
-import { assertHistoryDate, lockHistoryPeriod, staleRecord } from '@/server/garage/history-access';
-import { syncEventMileage, type MileageScope } from '@/server/mileage/store';
+import {
+  assertHistoryDate, clampRangeToOwnership, lockHistoryPeriod, staleRecord,
+  type MileageScope, type OwnershipDateBounds,
+} from '@/server/garage/history-access';
+import { syncEventMileage } from '@/server/mileage/store';
 
 const pageSize = 25;
+const maxEventRevisions = 100;
 const summarySelection = {
   id: autoEvent.id,
   categoryId: autoEvent.categoryId,
@@ -52,23 +56,25 @@ export function scopedEvents(scope: MileageScope, eventId?: string) {
   );
 }
 
-export async function listEvents(scope: MileageScope, startedAt: string, filters: EventFilters) {
+export async function listEvents(scope: MileageScope, bounds: OwnershipDateBounds, filters: EventFilters) {
   const { category, from, to, minMileage, maxMileage, q, page } = filters;
+  const effectiveRange = clampRangeToOwnership({ from, to }, bounds);
+  if (!effectiveRange) return { events: [], hasNext: false };
   const pattern = q ? '%' + q.replace(/[\\%_]/g, '\\$&') + '%' : undefined;
   const rows = await getDb().select(summarySelection).from(autoEvent)
     .leftJoin(expense, eq(expense.eventId, autoEvent.id)).where(and(
     scopedEvents(scope),
     category === 'more' ? notInArray(autoEvent.categoryId, [...mainEventCategories])
       : category ? eq(autoEvent.categoryId, category) : undefined,
-    from ? gte(autoEvent.eventDate, from) : undefined,
-    to ? lte(autoEvent.eventDate, to) : undefined,
+    gte(autoEvent.eventDate, effectiveRange.from),
+    effectiveRange.to ? lte(autoEvent.eventDate, effectiveRange.to) : undefined,
     minMileage === undefined ? undefined : gte(autoEvent.mileage, minMileage),
     maxMileage === undefined ? undefined : lte(autoEvent.mileage, maxMileage),
     pattern ? or(ilike(autoEvent.title, pattern), ilike(autoEvent.description, pattern)) : undefined,
   )).orderBy(desc(autoEvent.eventDate), desc(autoEvent.createdAt), desc(autoEvent.id))
     .limit(pageSize + 1).offset((page - 1) * pageSize);
   const events: EventSummary[] = rows.slice(0, pageSize).map((row) => ({
-    ...row, historical: row.eventDate < startedAt,
+    ...row, historical: row.eventDate < bounds.startedAt,
   }));
   return { events, hasNext: rows.length > pageSize };
 }
@@ -89,7 +95,8 @@ export async function readEvent(scope: MileageScope, startedAt: string, eventId:
       tx.select({
         id: eventRevision.id, previousData: eventRevision.previousData,
         newData: eventRevision.newData, createdAt: eventRevision.createdAt,
-      }).from(eventRevision).where(eq(eventRevision.eventId, eventId)).orderBy(desc(eventRevision.version)),
+      }).from(eventRevision).where(eq(eventRevision.eventId, eventId))
+        .orderBy(desc(eventRevision.version)).limit(maxEventRevisions),
     ]);
     return {
       ...row, items, historical: row.eventDate < startedAt,
@@ -139,7 +146,8 @@ async function saveItems(tx: Transaction, eventId: string, items: EditEvent['ite
 export async function addEvent(scope: MileageScope, data: CreateEvent) {
   assertHistoryDate(data.eventDate, 'eventDate');
   return getDb().transaction(async (tx) => {
-    await lockHistoryPeriod(tx, scope);
+    const period = await lockHistoryPeriod(tx, scope);
+    assertHistoryDate(data.eventDate, 'eventDate', period.startedAt);
     const { requestId: id, items, confirmMileage, workCost, ...values } = data;
     const [existing] = await tx.select({ id: autoEvent.id }).from(autoEvent).where(scopedEvents(scope, id));
     if (existing) return existing;
@@ -158,7 +166,8 @@ export async function addEvent(scope: MileageScope, data: CreateEvent) {
 export async function editEvent(scope: MileageScope, eventId: string, data: EditEvent) {
   assertHistoryDate(data.eventDate, 'eventDate');
   await getDb().transaction(async (tx) => {
-    await lockHistoryPeriod(tx, scope);
+    const period = await lockHistoryPeriod(tx, scope);
+    assertHistoryDate(data.eventDate, 'eventDate', period.startedAt);
     const match = scopedEvents(scope, eventId);
     const [existing] = await tx.select({ ...snapshotSelection, version: autoEvent.version }).from(autoEvent)
       .leftJoin(expense, eq(expense.eventId, autoEvent.id)).where(match);

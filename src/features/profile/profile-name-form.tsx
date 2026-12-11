@@ -23,11 +23,12 @@ type ProfileNameValues = {
 export function ProfileNameForm({ name }: ProfileNameFormProps) {
   const router = useRouter();
   const [saved, setSaved] = useState(false);
-  const { register, reset, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<ProfileNameValues>({
+  const { register, reset, handleSubmit, setError, formState: { errors, isDirty, isSubmitting } } = useForm<ProfileNameValues>({
     defaultValues: { name }, resolver: zodResolver(editProfileSchema),
   });
 
   async function submitName(data: ProfileNameValues) {
+    if (!isDirty) return;
     setSaved(false);
     try {
       await sendJson('/api/profile', 'PATCH', data);
@@ -45,7 +46,7 @@ export function ProfileNameForm({ name }: ProfileNameFormProps) {
         {(props) => <input {...props} {...register('name')} autoComplete="name" maxLength={128} required />}
       </Field>
       {errors.root?.message && <p className={styles.notice} role="alert">{errors.root.message}</p>}
-      <Submit saving={isSubmitting} className={styles.submit}>Сохранить имя</Submit>
+      <Submit saving={isSubmitting} disabled={!isDirty} className={styles.submit}>Сохранить имя</Submit>
       {saved && <p className={styles.success} role="status">Имя сохранено.</p>}
     </form>
   );

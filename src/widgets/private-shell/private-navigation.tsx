@@ -4,8 +4,9 @@ import { ChartNoAxesColumnIncreasing, CarFront, NotebookText, UserRound } from '
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 
-import type { ActiveAutoTarget } from '@/entities/auto';
 import { statisticsUrl } from '@/entities/analytics';
+import { autoUrl, type ActiveAutoTarget } from '@/entities/auto';
+import { eventUrl } from '@/entities/auto-event';
 import { localHref, withQueryParam } from '@/shared/lib/local-href';
 import { ScreenHeader } from '@/shared/ui/screen-header';
 
@@ -81,22 +82,30 @@ export function PrivateHeader({ activeAutos }: { activeAutos: ActiveAutoTarget[]
 
 export function PrivateTabs({ activeAutos }: { activeAutos: ActiveAutoTarget[] }) {
   const { pathname, search, query, autoHref, autoId, ownershipId, isJournal, isStatistics, currentTarget } = usePrivateLocation(activeAutos);
+  const primary = activeAutos.find((auto) => auto.isPrimary);
   const target = currentTarget ?? activeAutos[0];
-  const journalHref = autoHref ? autoHref + '/journal' + query : '/garage/journal';
-  const statsHref = autoHref ? statisticsUrl(autoId, ownershipId ?? undefined) : '/garage/statistics';
+  const garageHref = primary ? autoUrl(primary.id, primary.ownershipId) : '/garage';
+  const journalHref = autoHref ? autoHref + '/journal' + query
+    : target ? eventUrl(target.id, target.ownershipId) : '/garage/journal';
+  const statsHref = autoHref ? statisticsUrl(autoId, ownershipId ?? undefined)
+    : target ? statisticsUrl(target.id, target.ownershipId) : '/garage/statistics';
   const source = search.size ? pathname + '?' + search.toString() : pathname;
   const onJournal = isJournal || pathname === '/garage/journal';
+  const onPrimaryGarage = Boolean(
+    primary && pathname === '/garage/' + primary.id && (!ownershipId || ownershipId === primary.ownershipId),
+  );
 
   return <nav className={styles.tabs} aria-label="Личный кабинет">
-    <Link href="/garage" className={styles.tab} aria-current={
-      pathname === '/garage' ? 'page' : !onJournal && !isStatistics && pathname.startsWith('/garage/') ? 'location' : undefined}>
+    <Link href={garageHref} className={styles.tab} aria-current={
+      pathname === '/garage' || onPrimaryGarage ? 'page'
+        : !onJournal && !isStatistics && pathname.startsWith('/garage/') ? 'location' : undefined}>
       <CarFront size={21} aria-hidden="true" />Гараж
     </Link>
     <Link href={journalHref} className={styles.tab} aria-current={
       onJournal ? (pathname === journalHref.split('?')[0] ? 'page' : 'location') : undefined}>
       <NotebookText size={21} aria-hidden="true" />Журнал
     </Link>
-    <AddRecord key={source} target={target} returnTo={source} />
+    <AddRecord target={target} returnTo={source} />
     <Link href={statsHref} className={styles.tab} aria-current={isStatistics ? 'page' : undefined}>
       <ChartNoAxesColumnIncreasing size={21} aria-hidden="true" />Статистика
     </Link>

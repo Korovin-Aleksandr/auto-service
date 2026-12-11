@@ -8,13 +8,11 @@ import type { AttachmentDto, AttachmentFilters, AttachmentType, CropArea } from 
 import { attachmentQuotas, isPhotoOnlyAttachmentType } from '@/entities/attachment';
 import { autoIdSchema } from '@/entities/auto';
 import { getDb, type Transaction } from '@/server/db';
-import { attachment, autoEvent, autoOwnership, expense, fuelRecord } from '@/server/db/schema';
+import { attachment, autoEvent, autoOwnership, expense, fuelRecord, user } from '@/server/db/schema';
 import { GarageError, inaccessible, type GarageActor } from '@/server/garage/access';
-import { lockHistoryPeriod } from '@/server/garage/history-access';
-import type { MileageScope } from '@/server/mileage/store';
+import { lockHistoryPeriod, type MileageScope } from '@/server/garage/history-access';
 
 import { detectFileKind, processImage, validationError } from './processor';
-import { checkUploadRateLimit } from './rate-limit';
 import { deleteObjects, putObject } from './s3';
 
 type AttachmentRow = typeof attachment.$inferSelect;
@@ -268,25 +266,30 @@ async function uploadObjectsToStorage(
   thumbnail: Buffer | null,
   mimeType: string,
 ) {
-  if (thumbnail && thumbnailKey) {
-    await Promise.all([
-      putObject(storageKey, data, mimeType),
-      putObject(thumbnailKey, thumbnail, mimeType),
-    ]);
-    return [storageKey, thumbnailKey];
+  const uploaded: string[] = [];
+  try {
+    await putObject(storageKey, data, mimeType);
+    uploaded.push(storageKey);
+    if (thumbnail && thumbnailKey) {
+      await putObject(thumbnailKey, thumbnail, mimeType);
+      uploaded.push(thumbnailKey);
+    }
+    return uploaded;
+  } catch (error) {
+    await removeStorageKeys(uploaded);
+    throw error;
   }
-  await putObject(storageKey, data, mimeType);
-  return [storageKey];
 }
 
-/** Загрузка фото/документа к записи или как самостоятельное фото автомобиля. */
+/** Загрузка фото/документа к записи события, заправки или расхода. */
 export async function uploadAttachment(scope: MileageScope, input: UploadInput, link: RecordLink) {
   if (input.type === 'user_avatar') throw validationError('Неподдерживаемый тип вложения.');
   const linkCount = [link.eventId, link.fuelRecordId, link.expenseId].filter(Boolean).length;
-  if (linkCount > 1) throw validationError('Файл можно приложить только к одной записи.');
+  if (linkCount !== 1) {
+    throw validationError('Файл необходимо приложить к одной записи события, заправки или расхода.');
+  }
 
   await precheckAttachmentTarget(scope, link);
-  checkUploadRateLimit(scope.userId);
 
   const prepared = await prepareUpload(input, 'photo');
   const id = randomUUID();
@@ -343,7 +346,6 @@ export async function deleteAttachment(scope: MileageScope, id: string) {
 }
 
 export async function uploadAvatar(actor: GarageActor, input: Omit<UploadInput, 'type'>) {
-  checkUploadRateLimit(actor.id);
   const prepared = await prepareUpload({ ...input, type: 'user_avatar' }, 'avatar');
   if (!prepared.thumbnail) throw validationError('Фото профиля должно быть изображением JPEG, PNG или WebP.');
 
@@ -357,6 +359,7 @@ export async function uploadAvatar(actor: GarageActor, input: Omit<UploadInput, 
   let oldKeys: string[] = [];
   try {
     oldKeys = await getDb().transaction(async (tx) => {
+      await tx.select({ id: user.id }).from(user).where(eq(user.id, actor.id)).for('no key update');
       const [previous] = await tx.select({
         id: attachment.id, storageKey: attachment.storageKey, thumbnailKey: attachment.thumbnailKey,
       }).from(attachment).where(and(eq(attachment.uploadedBy, actor.id), eq(attachment.type, 'user_avatar'))).for('update');
@@ -377,7 +380,7 @@ export async function uploadAvatar(actor: GarageActor, input: Omit<UploadInput, 
     await removeStorageKeys(uploadedKeys);
     throw error;
   }
-  void removeStorageKeys(oldKeys);
+  await removeStorageKeys(oldKeys);
 }
 
 export async function deleteAvatar(actor: GarageActor) {
@@ -441,13 +444,12 @@ export async function clearCoverImage(scope: MileageScope) {
     await lockHistoryPeriod(tx, scope);
     return replaceCoverInTransaction(tx, scope, null);
   });
-  void removeStorageKeys(staleKeys);
+  await removeStorageKeys(staleKeys);
 }
 
 /** Атомарно загружает новое фото обложки и назначает его обложкой периода в одной транзакции. */
 export async function uploadCoverImage(scope: MileageScope, input: Omit<UploadInput, 'type'>) {
   await precheckAttachmentTarget(scope, {});
-  checkUploadRateLimit(scope.userId);
 
   const prepared = await prepareUpload({ ...input, type: 'auto_photo' }, 'photo');
   if (!prepared.thumbnail) throw validationError('Обложкой может быть только изображение JPEG, PNG или WebP.');
@@ -489,7 +491,7 @@ export async function uploadCoverImage(scope: MileageScope, input: Omit<UploadIn
     await removeStorageKeys(uploadedKeys);
     throw error;
   }
-  void removeStorageKeys(staleKeys);
+  await removeStorageKeys(staleKeys);
   return attachmentDto(created);
 }
 

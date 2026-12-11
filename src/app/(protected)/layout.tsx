@@ -3,16 +3,31 @@ import { Suspense, type ReactNode } from 'react';
 
 import { getAuthSession } from '@/server/auth';
 import { listActiveAutoTargets } from '@/server/garage/autos';
-import { PageLoader } from '@/shared/ui/page-loader';
-import { PrivateShell } from '@/widgets/private-shell';
+import { PrivateHeader, PrivateShellFrame, PrivateTabs } from '@/widgets/private-shell';
 
-async function ProtectedGuard({ children }: { children: ReactNode }) {
+async function loadChromeAutos() {
   const session = await getAuthSession();
   if (!session?.user.emailVerified) redirect('/login');
-  const activeAutos = await listActiveAutoTargets(session.user.id);
-  return <PrivateShell activeAutos={activeAutos}>{children}</PrivateShell>;
+  return listActiveAutoTargets(session.user.id);
+}
+
+async function ProtectedHeader() {
+  const activeAutos = await loadChromeAutos();
+  return <PrivateHeader activeAutos={activeAutos} />;
+}
+
+async function ProtectedTabs() {
+  const activeAutos = await loadChromeAutos();
+  return <PrivateTabs activeAutos={activeAutos} />;
 }
 
 export default function ProtectedLayout({ children }: { children: ReactNode }) {
-  return <Suspense fallback={<PageLoader />}><ProtectedGuard>{children}</ProtectedGuard></Suspense>;
+  return (
+    <PrivateShellFrame
+      header={<Suspense fallback={null}><ProtectedHeader /></Suspense>}
+      tabs={<Suspense fallback={null}><ProtectedTabs /></Suspense>}
+    >
+      {children}
+    </PrivateShellFrame>
+  );
 }

@@ -1,14 +1,19 @@
 import 'server-only';
 
 import { and, eq, gt } from 'drizzle-orm';
+import { headers as nextHeaders } from 'next/headers';
 import { z } from 'zod';
 
-import { sessionIdSchema, type AuthSessionListDto } from '@/entities/session';
+import { sessionIdSchema, type AuthSessionDto, type AuthSessionListDto } from '@/entities/session';
 import { getDb } from '@/server/db';
 import { session } from '@/server/db/schema';
 
-import { getAuth, getAuthOrigin } from './index';
+import { getAuth, getAuthOrigin, getAuthSession } from './index';
 import { adaptAuthResponse, authError, authJson, forwardedAuthHeaders } from './responses';
+
+export type InitialSessionLoad =
+  | { sessions: AuthSessionDto[] }
+  | { message: string; needsLogin: boolean };
 
 const sessionResultSchema = z.array(z.object({
   id: z.string(),
@@ -16,6 +21,36 @@ const sessionResultSchema = z.array(z.object({
   expiresAt: z.iso.datetime(),
   userAgent: z.string().nullish().transform((value) => value ?? null),
 }));
+
+export async function readInitialUserSessions(): Promise<InitialSessionLoad> {
+  const requestHeaders = await nextHeaders();
+  const current = await getAuthSession();
+  if (!current?.user.emailVerified) {
+    return { message: 'Войдите в аккаунт.', needsLogin: true };
+  }
+  try {
+    const response = await getAuth().api.listSessions({ headers: requestHeaders, asResponse: true });
+    if (!response.ok) {
+      const adapted = await adaptAuthResponse(response);
+      const data: unknown = await adapted.json().catch(() => null);
+      const code = data && typeof data === 'object' && 'code' in data ? data.code : null;
+      const message = data && typeof data === 'object' && 'message' in data && typeof data.message === 'string'
+        ? data.message
+        : 'Не удалось загрузить сеансы.';
+      return { message, needsLogin: code === 'SESSION_NOT_FRESH' || code === 'UNAUTHENTICATED' };
+    }
+    const sessions = sessionResultSchema.parse(await response.json());
+    return {
+      sessions: sessions.map((item) => ({
+        ...item,
+        isCurrent: item.id === current.session.id,
+      })),
+    };
+  } catch {
+    console.error('[auth] Ошибка получения списка сеансов.');
+    return { message: 'Не удалось загрузить сеансы.', needsLogin: false };
+  }
+}
 
 export async function listUserSessions(request: Request) {
   const headers = request.headers;

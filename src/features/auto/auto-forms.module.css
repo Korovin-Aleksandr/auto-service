@@ -119,6 +119,10 @@
   opacity: 0.72;
 }
 
+.readonlyField {
+  grid-column: 1 / -1;
+}
+
 .primary:disabled {
   cursor: default;
 }

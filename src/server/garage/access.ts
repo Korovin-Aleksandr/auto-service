@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { redirect } from 'next/navigation';
+import { z } from 'zod';
 
 import { getAuth, getAuthSession } from '@/server/auth';
 
@@ -35,4 +36,8 @@ export type GarageActor = Awaited<ReturnType<typeof garageActor>>;
 
 export function requireAdmin(actor: GarageActor) {
   if (actor.role !== 'admin') throw inaccessible();
+}
+
+export function getSupportEmail() {
+  return z.email().safeParse(process.env.SUPPORT_EMAIL?.trim()).data;
 }

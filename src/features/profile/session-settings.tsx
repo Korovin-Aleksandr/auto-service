@@ -4,35 +4,62 @@ import { ChevronRight, MonitorSmartphone } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
-import type { AuthErrorDto, AuthSessionDto, AuthSessionListDto } from '@/entities/session';
+import type { AuthSessionDto } from '@/entities/session';
+import { formatMoscowTimestamp } from '@/shared/lib/calendar-date';
 
 import styles from './profile.module.css';
 
-type SessionLoad =
+export type SessionLoad =
   | { sessions: AuthSessionDto[] }
   | { message: string; needsLogin: boolean };
 
-async function loadSessions(signal?: AbortSignal): Promise<SessionLoad> {
-  const response = await fetch('/api/profile/sessions', { signal });
-  if (response.ok) {
-    const data: AuthSessionListDto = await response.json();
-    return { sessions: data.sessions };
+function readErrorPayload(data: unknown, fallback: string) {
+  if (data && typeof data === 'object') {
+    const message = 'message' in data && typeof data.message === 'string' ? data.message : fallback;
+    const code = 'code' in data && typeof data.code === 'string' ? data.code : '';
+    return { message, needsLogin: code === 'SESSION_NOT_FRESH' || code === 'UNAUTHENTICATED' };
   }
-  const error: AuthErrorDto = await response.json();
-  return {
-    message: error.message,
-    needsLogin: error.code === 'SESSION_NOT_FRESH' || error.code === 'UNAUTHENTICATED',
-  };
+  return { message: fallback, needsLogin: false };
 }
 
-const formatDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
+function readSessionsPayload(data: unknown): AuthSessionDto[] | null {
+  if (!data || typeof data !== 'object' || !('sessions' in data) || !Array.isArray(data.sessions)) {
+    return null;
+  }
+  return data.sessions.filter(
+    (item): item is AuthSessionDto =>
+      Boolean(item)
+      && typeof item === 'object'
+      && typeof item.id === 'string'
+      && typeof item.createdAt === 'string'
+      && typeof item.expiresAt === 'string'
+      && (typeof item.userAgent === 'string' || item.userAgent === null)
+      && typeof item.isCurrent === 'boolean',
+  );
+}
 
-export function SessionSettings() {
-  const [result, setResult] = useState<SessionLoad>();
+async function loadSessions(signal?: AbortSignal): Promise<SessionLoad> {
+  const response = await fetch('/api/profile/sessions', { signal });
+  const data: unknown = await response.json().catch(() => null);
+  if (response.ok) {
+    const sessions = readSessionsPayload(data);
+    if (sessions) return { sessions };
+    return { message: 'Не удалось загрузить сеансы.', needsLogin: false };
+  }
+  return readErrorPayload(data, 'Не удалось загрузить сеансы.');
+}
+
+type SessionSettingsProps = {
+  initialResult?: SessionLoad;
+};
+
+export function SessionSettings({ initialResult }: SessionSettingsProps) {
+  const [result, setResult] = useState<SessionLoad | undefined>(initialResult);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (initialResult) return;
     const controller = new AbortController();
     loadSessions(controller.signal).then(setResult).catch(() => {
       if (!controller.signal.aborted) {
@@ -40,7 +67,7 @@ export function SessionSettings() {
       }
     });
     return () => controller.abort();
-  }, []);
+  }, [initialResult]);
 
   async function revoke(session: AuthSessionDto) {
     setBusy(true);
@@ -50,8 +77,8 @@ export function SessionSettings() {
         method: 'DELETE',
       });
       if (!response.ok) {
-        const payload: AuthErrorDto = await response.json();
-        setError(payload.message);
+        const payload: unknown = await response.json().catch(() => null);
+        setError(readErrorPayload(payload, 'Не удалось завершить сеанс. Попробуйте ещё раз.').message);
         return;
       }
       if (session.isCurrent) {
@@ -90,7 +117,7 @@ export function SessionSettings() {
             <div className={styles.sessionInfo}>
               <strong>{session.isCurrent ? 'Текущий сеанс' : 'Другой сеанс'}</strong>
               {!session.isCurrent && <p>{session.userAgent ?? 'Устройство не определено'}</p>}
-              <p>Начало сеанса <time dateTime={session.createdAt}>{formatDate.format(new Date(session.createdAt))}</time></p>
+              <p>Начало сеанса <time dateTime={session.createdAt}>{formatMoscowTimestamp(session.createdAt)}</time></p>
               <button type="button" className={styles.secondaryAction} disabled={busy} onClick={() => revoke(session)}>
                 {session.isCurrent ? 'Выйти из текущего сеанса' : 'Завершить сеанс'}
               </button>

@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CarFront, Gauge, Ellipsis, SlidersHorizontal, Wallet, Wrench } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -51,8 +51,14 @@ export function EventForm({
 }: EventFormProps) {
   const router = useRouter();
   const requestId = useRef<string | null>(null);
+  const submitting = useRef(false);
+  const currentVersion = useRef(event?.version ?? 1);
+  const [leaving, startTransition] = useTransition();
   const [message, setMessage] = useState('');
   const [conflict, setConflict] = useState('');
+  const [showExecution, setShowExecution] = useState(
+    Boolean(event?.serviceCenterName || (event?.executionType && event.executionType !== 'unspecified')),
+  );
   const { control, register, handleSubmit, setError, clearErrors, reset, formState } = useForm<EventInput>({
     resolver: zodResolver(eventSchema, undefined, { raw: true }),
     defaultValues: {
@@ -71,10 +77,13 @@ export function EventForm({
     },
   });
   const errors = formState.errors;
-  const eventDate = useWatch({ control, name: 'eventDate' });
+  const busy = formState.isSubmitting || leaving;
   const description = useWatch({ control, name: 'description' }) ?? '';
 
   async function save(values: EventInput, confirmed: boolean) {
+    if (submitting.current) return;
+    if (event && !formState.isDirty && !hasExtraChanges) return;
+    submitting.current = true;
     setMessage('');
     const reading = values.eventDate + '/' + values.mileage;
     const confirmMileage = confirmed && conflict === reading;
@@ -85,8 +94,11 @@ export function EventForm({
       const query = `?ownershipId=${ownershipId}`;
       let id: string;
       if (event) {
-        if (formState.isDirty || !hasExtraChanges) {
-          await sendJson(`${base}/${event.id}${query}`, 'PATCH', { ...values, version: event.version, confirmMileage });
+        if (formState.isDirty) {
+          await sendJson(`${base}/${event.id}${query}`, 'PATCH', {
+            ...values, version: currentVersion.current, confirmMileage,
+          });
+          currentVersion.current += 1;
           reset(values);
         }
         if (hasExtraChanges && onSaveExtra) {
@@ -97,12 +109,13 @@ export function EventForm({
         requestId.current ??= crypto.randomUUID();
         const result = await sendJson(base + query, 'POST', { ...values, requestId: requestId.current, confirmMileage });
         id = eventIdResponse.parse(result).id;
-        requestId.current = null;
-        reset();
       }
-      router.replace(withQueryParam(eventUrl(autoId, ownershipId, '/' + id), 'returnTo', returnTo));
-      router.refresh();
+      startTransition(() => {
+        router.replace(withQueryParam(eventUrl(autoId, ownershipId, '/' + id), 'returnTo', returnTo));
+        router.refresh();
+      });
     } catch (error) {
+      submitting.current = false;
       if (mileageConflict(error)) setConflict(reading);
       else setMessage(applyRequestError(error, errorFields, setError));
     }
@@ -148,10 +161,7 @@ export function EventForm({
     <Field label="Название работ" error={errors.title?.message}>
       {(props) => <input {...props} {...register('title')} maxLength={150} required placeholder="Например, замена масла" />}
     </Field>
-    <HistoryDate control={control} name="eventDate" label="Дата" today={today} />
-    {eventDate.length === 10 && eventDate < startedAt && <p className={styles.hint}>
-      Событие произошло до начала владения. Запись будет отмечена в журнале.
-    </p>}
+    <HistoryDate control={control} name="eventDate" label="Дата" min={startedAt} today={today} />
     <Field label="Одометр, км" icon={<Gauge size={18} />} error={errors.mileage?.message}>
       {(props) => <input {...props} {...register('mileage')} inputMode="numeric" placeholder="По желанию" />}
     </Field>
@@ -162,7 +172,11 @@ export function EventForm({
       <p className={styles.counter}>{description.length} / 500</p>
     </div>
     <EventItems control={control} register={register} error={errors.items?.message ?? errors.items?.root?.message} />
-    <details className={styles.section} open={event?.serviceCenterName || event?.executionType && event.executionType !== 'unspecified' ? true : undefined}>
+    <details
+      className={styles.section}
+      open={showExecution}
+      onToggle={(toggleEvent) => setShowExecution(toggleEvent.currentTarget.open)}
+    >
       <summary className={styles.summary}><Wrench size={18} aria-hidden="true" /> Где выполнены работы</summary>
       <div className={styles.sectionBody}>
         <Field label="Способ выполнения" error={errors.executionType?.message}>
@@ -178,12 +192,12 @@ export function EventForm({
     <Field label="Стоимость работ, ₽" icon={<Wallet size={18} />} error={errors.workCost?.message}>
       {(props) => <input {...props} {...register('workCost')} inputMode="decimal" placeholder="По желанию" />}
     </Field>
-    {extraSection && <fieldset className={styles.extraFields} disabled={formState.isSubmitting}>
+    {extraSection && <fieldset className={styles.extraFields} disabled={busy}>
       {extraSection}
     </fieldset>}
     {message && <p className={styles.error} role="alert">{message}</p>}
-    {conflict && <MileageConfirmation saving={formState.isSubmitting} onConfirm={confirmReading} />}
-    <Submit saving={formState.isSubmitting} disabled={Boolean(event) && !formState.isDirty && !hasExtraChanges}>
+    {conflict && <MileageConfirmation saving={busy} onConfirm={confirmReading} />}
+    <Submit saving={busy} disabled={Boolean(event) && !formState.isDirty && !hasExtraChanges}>
       {event ? 'Сохранить изменения' : 'Сохранить запись'}
     </Submit>
   </form>;

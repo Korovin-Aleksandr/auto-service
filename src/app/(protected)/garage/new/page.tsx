@@ -1,7 +1,6 @@
 import { Suspense } from 'react';
-import { z } from 'zod';
 
-import { garageActor } from '@/server/garage/access';
+import { garageActor, getSupportEmail } from '@/server/garage/access';
 import { garageToday } from '@/server/garage/autos';
 import { listBrands, listModels } from '@/server/garage/catalog';
 import { PageLoader } from '@/shared/ui/page-loader';
@@ -10,8 +9,7 @@ import { AutoEditor } from '@/views/garage';
 async function NewAutoContent() {
   await garageActor();
   const [brands, models] = await Promise.all([listBrands(), listModels()]);
-  const supportEmail = z.email().safeParse(process.env.SUPPORT_EMAIL?.trim()).data;
-  return <AutoEditor brands={brands} models={models} today={garageToday()} supportEmail={supportEmail} />;
+  return <AutoEditor brands={brands} models={models} today={garageToday()} supportEmail={getSupportEmail()} />;
 }
 
 export default function NewAutoPage() {

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { asc, eq } from 'drizzle-orm';
+import { cacheLife, cacheTag, revalidateTag } from 'next/cache';
 import type { z } from 'zod';
 
 import type { createCatalogSchema, editCatalogSchema } from '@/entities/auto';
@@ -9,12 +10,18 @@ import { autoBrand, autoModel } from '@/server/db/schema';
 
 import { GarageError, inaccessible, requireAdmin, type GarageActor } from './access';
 
-export function listBrands() {
+export async function listBrands() {
+  'use cache';
+  cacheLife('hours');
+  cacheTag('catalog-brands');
   return getDb().select({ id: autoBrand.id, name: autoBrand.name }).from(autoBrand)
     .orderBy(asc(autoBrand.name));
 }
 
-export function listModels(brandId?: string) {
+export async function listModels(brandId?: string) {
+  'use cache';
+  cacheLife('hours');
+  cacheTag('catalog-models');
   return getDb().select({ id: autoModel.id, name: autoModel.name, brandId: autoModel.brandId }).from(autoModel)
     .where(brandId ? eq(autoModel.brandId, brandId) : undefined).orderBy(asc(autoModel.name));
 }
@@ -36,11 +43,13 @@ export async function saveCatalogItem(
         ? await db.update(autoBrand).set(values).where(eq(autoBrand.id, item.id)).returning({ id: autoBrand.id })
         : await db.update(autoModel).set(values).where(eq(autoModel.id, item.id)).returning({ id: autoModel.id });
       if (!updated.length) throw inaccessible();
+      revalidateTag(item.kind === 'brand' ? 'catalog-brands' : 'catalog-models', { expire: 0 });
       return updated[0];
     }
     const [created] = item.kind === 'brand'
       ? await db.insert(autoBrand).values(values).returning({ id: autoBrand.id })
       : await db.insert(autoModel).values({ ...values, brandId: item.brandId }).returning({ id: autoModel.id });
+    revalidateTag(item.kind === 'brand' ? 'catalog-brands' : 'catalog-models', { expire: 0 });
     return created;
   } catch (error) {
     const cause = error instanceof Error ? error.cause : null;

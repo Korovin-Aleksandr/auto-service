@@ -14,12 +14,13 @@ type HistoryDateProps<T extends FieldValues> = {
   name: FieldPathByValue<T, string>;
   label: string;
   today: string;
+  min?: string;
 };
 
-export function HistoryDate<T extends FieldValues>({ control, name, label, today }: HistoryDateProps<T>) {
+export function HistoryDate<T extends FieldValues>({ control, name, label, today, min }: HistoryDateProps<T>) {
   return <Controller control={control} name={name} render={({ field, fieldState }) => (
     <Field label={label} error={fieldState.error?.message}>
-      {(props) => <DatePicker {...props} {...field} label={label} max={today} required />}
+      {(props) => <DatePicker {...props} {...field} label={label} min={min} max={today} required />}
     </Field>
   )} />;
 }

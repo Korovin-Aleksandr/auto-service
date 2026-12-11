@@ -1,1 +1,1 @@
-export type { MileageSource } from '..';
+export type { MileageSource } from '../model';

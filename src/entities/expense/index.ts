@@ -3,12 +3,12 @@ import { z } from 'zod';
 import { calendarDateSchema } from '@/shared/lib/calendar-date';
 import { rubleAmountSchema } from '@/shared/lib/ruble-amount';
 
-export const expenseCategoryIds = [
-  'fuel', 'maintenance', 'repair', 'parts', 'tuning', 'improvement', 'tires', 'detailing',
-  'insurance', 'tax', 'parking', 'car_wash', 'toll_road', 'fine', 'other',
-] as const;
+import {
+  expenseCategoryIds, expenseSources,
+  type ExpenseCategoryId, type ExpenseDto,
+} from './model';
 
-export type ExpenseCategoryId = typeof expenseCategoryIds[number];
+export { expenseCategoryIds, type ExpenseCategoryId, type ExpenseDto, type ExpenseSource } from './model';
 
 export const expenseCategoryNames: Record<ExpenseCategoryId, string> = {
   fuel: 'Топливо',
@@ -26,15 +26,6 @@ export const expenseCategoryNames: Record<ExpenseCategoryId, string> = {
   toll_road: 'Платные дороги',
   fine: 'Штрафы',
   other: 'Прочее',
-};
-
-export const expenseSources = ['manual', 'event', 'fuel'] as const;
-export type ExpenseSource = typeof expenseSources[number];
-
-export const expenseSourceNames: Record<ExpenseSource, string> = {
-  manual: 'Вручную',
-  event: 'Журнал',
-  fuel: 'Заправка',
 };
 
 const categorySchema = z.enum(expenseCategoryIds, { error: 'Выберите категорию.' });
@@ -65,18 +56,6 @@ export type ExpenseInput = z.input<typeof expenseSchema>;
 export type CreateExpense = z.output<typeof createExpenseSchema>;
 export type EditExpense = z.output<typeof editExpenseSchema>;
 export type ExpenseFilters = z.output<typeof expenseFiltersSchema>;
-
-export type ExpenseDto = {
-  id: string;
-  categoryId: ExpenseCategoryId;
-  title: string;
-  description: string | null;
-  amount: number;
-  expenseDate: string;
-  source: ExpenseSource;
-  sourceUrl: string | null;
-  version: number;
-};
 
 export type ExpenseListDto = {
   expenses: ExpenseDto[];

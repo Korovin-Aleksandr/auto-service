@@ -1,25 +1,23 @@
 import type { ReactNode } from 'react';
 
-import type { ActiveAutoTarget } from '@/entities/auto';
-
-import { PrivateHeader, PrivateTabs } from './private-navigation';
 import { RefreshSession } from './refresh-session';
 import styles from './private-shell.module.css';
 
-type PrivateShellProps = {
+type PrivateShellFrameProps = {
+  header: ReactNode;
+  tabs: ReactNode;
   children: ReactNode;
-  activeAutos: ActiveAutoTarget[];
 };
 
-export function PrivateShell({ children, activeAutos }: PrivateShellProps) {
+export function PrivateShellFrame({ header, tabs, children }: PrivateShellFrameProps) {
   return (
     <div className={styles.privateShell}>
-      <PrivateHeader activeAutos={activeAutos} />
+      {header}
       <RefreshSession />
       <main className={styles.content}>
         {children}
       </main>
-      <PrivateTabs activeAutos={activeAutos} />
+      {tabs}
     </div>
   );
 }

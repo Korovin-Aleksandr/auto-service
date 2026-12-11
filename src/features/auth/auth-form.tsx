@@ -12,8 +12,8 @@ import {
   resetPasswordSchema,
   signInSchema,
   signUpSchema,
-  type AuthErrorDto,
 } from '@/entities/session';
+import { localHref } from '@/shared/lib/local-href';
 import { Field, Submit } from '@/shared/ui/form-field';
 
 import styles from './auth-form.module.css';
@@ -79,9 +79,11 @@ export function AuthForm({ mode, token, onSuccess }: AuthFormProps) {
   const config = forms[mode];
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const initialValues: FormValues = Object.fromEntries(config.fields.map((field) => [field, '']));
+  if (token) initialValues.token = token;
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<FormValues>({
     resolver: zodResolver(config.schema),
-    defaultValues: token ? { token } : {},
+    defaultValues: initialValues,
   });
 
   async function submit(data: FormValues) {
@@ -94,12 +96,19 @@ export function AuthForm({ mode, token, onSuccess }: AuthFormProps) {
         body: JSON.stringify(data),
       });
       if (!response.ok) {
-        const payload: Partial<AuthErrorDto> = await response.json();
-        setError(payload.message ?? 'Не удалось выполнить запрос.');
+        const payload: unknown = await response.json().catch(() => null);
+        const message = payload && typeof payload === 'object' && 'message' in payload && typeof payload.message === 'string'
+          ? payload.message
+          : 'Не удалось выполнить запрос.';
+        setError(message);
         return;
       }
       if (mode === 'login') {
-        window.location.replace('/garage');
+        const payload: unknown = await response.json().catch(() => null);
+        const target = payload && typeof payload === 'object' && 'redirectTo' in payload && typeof payload.redirectTo === 'string'
+          ? localHref(payload.redirectTo)
+          : undefined;
+        window.location.replace(target ?? '/garage');
         return;
       }
       reset();
@@ -111,7 +120,7 @@ export function AuthForm({ mode, token, onSuccess }: AuthFormProps) {
   }
 
   return (
-    <form className={styles.form} onSubmit={handleSubmit(submit)}>
+    <form className={styles.form} noValidate onSubmit={handleSubmit(submit)}>
       {token && <input type="hidden" {...register('token')} />}
       {config.fields.map((name) => {
         const field = fields[name];

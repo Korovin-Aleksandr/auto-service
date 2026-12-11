@@ -9,8 +9,10 @@ import { getRecordAttachmentKeys, removeStorageKeys } from '@/server/attachments
 import { getDb, type Transaction } from '@/server/db';
 import { expense, fuelRecord } from '@/server/db/schema';
 import { GarageError, inaccessible } from '@/server/garage/access';
-import { assertHistoryDate, lockHistoryPeriod, staleRecord } from '@/server/garage/history-access';
-import type { MileageScope } from '@/server/mileage/store';
+import {
+  assertHistoryDate, clampRangeToOwnership, lockHistoryPeriod, staleRecord,
+  type MileageScope, type OwnershipDateBounds,
+} from '@/server/garage/history-access';
 
 const pageSize = 25;
 const readSnapshot = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
@@ -50,8 +52,8 @@ function expenseFilterMatch(scope: MileageScope, { category, source, from, to }:
   );
 }
 
-export async function readExpensePage(tx: Transaction, scope: MileageScope, filters: ExpenseFilters) {
-  const rows = await tx.select({ ...expenseSelection, eventId: expense.eventId, fuelRecordId: fuelRecord.id })
+export async function readExpensePage(db: Pick<Transaction, 'select'>, scope: MileageScope, filters: ExpenseFilters) {
+  const rows = await db.select({ ...expenseSelection, eventId: expense.eventId, fuelRecordId: fuelRecord.id })
     .from(expense).leftJoin(fuelRecord, and(eq(fuelRecord.expenseId, expense.id), eq(expense.source, 'fuel')))
     .where(expenseFilterMatch(scope, filters)).orderBy(desc(expense.expenseDate), desc(expense.createdAt), desc(expense.id))
     .limit(pageSize + 1).offset((filters.page - 1) * pageSize);
@@ -63,10 +65,13 @@ export async function readExpensePage(tx: Transaction, scope: MileageScope, filt
   return { expenses, hasNext: rows.length > pageSize };
 }
 
-export function listExpenses(scope: MileageScope, filters: ExpenseFilters): Promise<ExpenseListDto> {
+export function listExpenses(scope: MileageScope, filters: ExpenseFilters, bounds?: OwnershipDateBounds): Promise<ExpenseListDto> {
+  const effective = bounds ? clampRangeToOwnership({ from: filters.from, to: filters.to }, bounds) : { from: filters.from, to: filters.to };
+  if (!effective) return Promise.resolve({ expenses: [], hasNext: false, totalAmount: '0' });
+  const scopedFilters = { ...filters, ...effective };
   return getDb().transaction(async (tx) => {
-    const page = await readExpensePage(tx, scope, filters);
-    const [total] = await tx.select({ amount: sum(expense.amount) }).from(expense).where(expenseFilterMatch(scope, filters));
+    const page = await readExpensePage(tx, scope, scopedFilters);
+    const [total] = await tx.select({ amount: sum(expense.amount) }).from(expense).where(expenseFilterMatch(scope, scopedFilters));
     return { ...page, totalAmount: total.amount ?? '0' };
   }, readSnapshot);
 }
@@ -80,13 +85,13 @@ export async function readManualExpense(scope: MileageScope, id: string): Promis
 
 export function addExpense(scope: MileageScope, data: CreateExpense) {
   return getDb().transaction(async (tx) => {
-    await lockHistoryPeriod(tx, scope);
+    const period = await lockHistoryPeriod(tx, scope);
     const { requestId: id, ...values } = data;
     const [existing] = await tx.select({ id: expense.id }).from(expense)
       .where(and(scopedExpenses(scope, id), eq(expense.source, 'manual')));
     if (existing) return existing;
 
-    assertHistoryDate(values.expenseDate, 'expenseDate');
+    assertHistoryDate(values.expenseDate, 'expenseDate', period.startedAt);
     const [created] = await tx.insert(expense).values({
       ...values, id, source: 'manual', autoId: scope.autoId, ownershipId: scope.ownershipId, authorId: scope.userId,
     }).onConflictDoNothing({ target: expense.id }).returning({ id: expense.id });
@@ -96,7 +101,7 @@ export function addExpense(scope: MileageScope, data: CreateExpense) {
 }
 
 async function manualExpenseForWrite(tx: Transaction, scope: MileageScope, id: string, version: number) {
-  await lockHistoryPeriod(tx, scope);
+  const period = await lockHistoryPeriod(tx, scope);
   const match = scopedExpenses(scope, id);
   const [existing] = await tx.select({ source: expense.source, version: expense.version }).from(expense).where(match);
   if (!existing) throw inaccessible();
@@ -104,14 +109,14 @@ async function manualExpenseForWrite(tx: Transaction, scope: MileageScope, id: s
     throw new GarageError(409, 'LINKED_EXPENSE', 'Измените или удалите расход через исходную запись.');
   }
   if (existing.version !== version) throw staleRecord();
-  return and(match, eq(expense.source, 'manual'), eq(expense.version, version));
+  return { match: and(match, eq(expense.source, 'manual'), eq(expense.version, version)), startedAt: period.startedAt };
 }
 
 export function editExpense(scope: MileageScope, id: string, data: EditExpense) {
   return getDb().transaction(async (tx) => {
     const { version, ...values } = data;
-    const match = await manualExpenseForWrite(tx, scope, id, version);
-    assertHistoryDate(values.expenseDate, 'expenseDate');
+    const { match, startedAt } = await manualExpenseForWrite(tx, scope, id, version);
+    assertHistoryDate(values.expenseDate, 'expenseDate', startedAt);
     const [updated] = await tx.update(expense).set({ ...values, version: version + 1 })
       .where(match).returning({ id: expense.id });
     if (!updated) throw staleRecord();
@@ -120,7 +125,7 @@ export function editExpense(scope: MileageScope, id: string, data: EditExpense) 
 
 export async function removeExpense(scope: MileageScope, id: string, version: number) {
   const keys = await getDb().transaction(async (tx) => {
-    const match = await manualExpenseForWrite(tx, scope, id, version);
+    const { match } = await manualExpenseForWrite(tx, scope, id, version);
     const attachmentKeys = await getRecordAttachmentKeys(tx, { expenseId: id });
     const [removed] = await tx.delete(expense).where(match).returning({ id: expense.id });
     if (!removed) throw staleRecord();

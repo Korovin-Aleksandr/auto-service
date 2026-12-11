@@ -5,7 +5,7 @@ import { statisticsUrl } from '@/entities/analytics';
 import { autoIdSchema } from '@/entities/auto';
 import { mileagePageSchema } from '@/entities/mileage';
 import { garageToday } from '@/server/garage/autos';
-import { listMileage } from '@/server/mileage/history';
+import { readMileageRecord } from '@/server/mileage/history';
 import { localHref } from '@/shared/lib/local-href';
 import { PageLoader } from '@/shared/ui/page-loader';
 import { MileageEditor } from '@/views/auto-history';
@@ -24,7 +24,7 @@ async function MileageContent({ params, searchParams }: PageProps<'/garage/[auto
     if (search.edit === undefined) return <MileageEditor auto={item} today={garageToday()} returnUrl={returnUrl} />;
     const id = autoIdSchema.safeParse(search.edit);
     if (!id.success) notFound();
-    const { readings: [record] } = await listMileage(scope, 1, id.data);
+    const record = await readMileageRecord(scope, id.data);
     if (record?.source !== 'manual') notFound();
     return <MileageEditor auto={item} today={garageToday()} returnUrl={returnUrl} record={record} />;
   }

@@ -1,1 +1,2 @@
-export { PrivateShell } from './private-shell';
+export { PrivateHeader, PrivateTabs } from './private-navigation';
+export { PrivateShellFrame } from './private-shell';

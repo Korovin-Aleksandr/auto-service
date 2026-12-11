@@ -69,17 +69,21 @@ function isBucketAlreadyExistsError(error: unknown): boolean {
     || candidate.Code === 'BucketAlreadyOwnedByYou';
 }
 
+const S3_TIMEOUT_MS = 30_000;
+const DELETE_BATCH_SIZE = 1000;
+
 /** Ленивое создание приватного бакета для локальной разработки; в production бакет создаётся заранее. */
 function ensureBucket() {
+  if (process.env.NODE_ENV === 'production') return Promise.resolve();
   if (!globalForS3.s3BucketReady) {
     globalForS3.s3BucketReady = (async () => {
       const { client, bucket } = getS3();
       try {
-        await client.send(new HeadBucketCommand({ Bucket: bucket }));
+        await client.send(new HeadBucketCommand({ Bucket: bucket }), { abortSignal: AbortSignal.timeout(S3_TIMEOUT_MS) });
       } catch (error) {
         if (!isBucketMissingError(error)) throw error;
         try {
-          await client.send(new CreateBucketCommand({ Bucket: bucket }));
+          await client.send(new CreateBucketCommand({ Bucket: bucket }), { abortSignal: AbortSignal.timeout(S3_TIMEOUT_MS) });
         } catch (createError) {
           if (!isBucketAlreadyExistsError(createError)) throw createError;
         }
@@ -95,21 +99,38 @@ function ensureBucket() {
 export async function putObject(storageKey: string, body: Buffer, contentType: string) {
   const { client, bucket } = getS3();
   await ensureBucket();
-  await client.send(new PutObjectCommand({ Bucket: bucket, Key: storageKey, Body: body, ContentType: contentType }));
+  await client.send(
+    new PutObjectCommand({ Bucket: bucket, Key: storageKey, Body: body, ContentType: contentType }),
+    { abortSignal: AbortSignal.timeout(S3_TIMEOUT_MS) },
+  );
 }
 
 export async function deleteObjects(storageKeys: string[]) {
   if (!storageKeys.length) return;
   const { client, bucket } = getS3();
-  await client.send(new DeleteObjectsCommand({
-    Bucket: bucket,
-    Delete: { Objects: storageKeys.map((Key) => ({ Key })), Quiet: true },
-  }));
+  let failedCount = 0;
+  for (let offset = 0; offset < storageKeys.length; offset += DELETE_BATCH_SIZE) {
+    const chunk = storageKeys.slice(offset, offset + DELETE_BATCH_SIZE);
+    const response = await client.send(
+      new DeleteObjectsCommand({
+        Bucket: bucket,
+        Delete: { Objects: chunk.map((Key) => ({ Key })), Quiet: true },
+      }),
+      { abortSignal: AbortSignal.timeout(S3_TIMEOUT_MS) },
+    );
+    failedCount += response.Errors?.length ?? 0;
+  }
+  if (failedCount > 0) {
+    throw new Error(`Не удалось удалить ${failedCount} объект(ов) из S3.`);
+  }
 }
 
 export async function getObject(storageKey: string) {
   const { client, bucket } = getS3();
-  const response = await client.send(new GetObjectCommand({ Bucket: bucket, Key: storageKey }));
+  const response = await client.send(
+    new GetObjectCommand({ Bucket: bucket, Key: storageKey }),
+    { abortSignal: AbortSignal.timeout(S3_TIMEOUT_MS) },
+  );
   if (!response.Body) throw new Error('Empty S3 object');
   return {
     body: response.Body.transformToWebStream(),

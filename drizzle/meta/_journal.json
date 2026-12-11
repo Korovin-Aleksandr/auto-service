@@ -50,6 +50,13 @@
       "when": 1796803045902,
       "tag": "0006_attachments",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797008363871,
+      "tag": "0007_hardening_and_indexes",
+      "breakpoints": true
     }
   ]
 }

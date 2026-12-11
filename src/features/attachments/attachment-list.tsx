@@ -26,6 +26,7 @@ function formatSize(size: number) {
 /** Просмотр прикреплённых фото и документов без возможности изменения. */
 export function AttachmentList({ autoId, ownershipId, items }: AttachmentListProps) {
   const preview = useRef<HTMLDialogElement>(null);
+  const pointerDownOnBackdrop = useRef(false);
   const [opened, setOpened] = useState<AttachmentDto | null>(null);
 
   if (!items.length) return null;
@@ -39,8 +40,15 @@ export function AttachmentList({ autoId, ownershipId, items }: AttachmentListPro
     preview.current?.showModal();
   }
 
+  function handleBackdropPointerDown(event: React.PointerEvent<HTMLDialogElement>) {
+    pointerDownOnBackdrop.current = event.target === event.currentTarget;
+  }
+
   function handleBackdropClick(event: React.MouseEvent<HTMLDialogElement>) {
-    if (event.target === event.currentTarget) preview.current?.close();
+    if (pointerDownOnBackdrop.current && event.target === event.currentTarget) {
+      preview.current?.close();
+    }
+    pointerDownOnBackdrop.current = false;
   }
 
   return (
@@ -62,7 +70,7 @@ export function AttachmentList({ autoId, ownershipId, items }: AttachmentListPro
       </ul>
 
       <dialog ref={preview} className={styles.lightbox} role="dialog" aria-modal="true" aria-label="Просмотр фото"
-        onClick={handleBackdropClick}>
+        onClose={() => setOpened(null)} onPointerDown={handleBackdropPointerDown} onClick={handleBackdropClick}>
         {opened && <>
           <button type="button" className={styles.lightboxClose} aria-label="Закрыть"
             onClick={() => preview.current?.close()}>

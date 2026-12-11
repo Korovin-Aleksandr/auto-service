@@ -13,7 +13,7 @@ import { addExpense, editExpense, listExpenses, removeExpense } from './expenses
 export function expensesHttp(request: Request, autoId: string) {
   return handleGarageRequest(request, async (actor) => {
     const search = new URL(request.url).searchParams;
-    const { scope } = await getHistoryAuto(actor.id, autoId, search.get('ownershipId') ?? undefined);
+    const { item, scope } = await getHistoryAuto(actor.id, autoId, search.get('ownershipId') ?? undefined);
     if (request.method === 'POST') {
       return authJson(await addExpense(scope, await readGarageBody(request, createExpenseSchema)), { status: 201 });
     }
@@ -28,7 +28,7 @@ export function expensesHttp(request: Request, autoId: string) {
     if (!filters.success) {
       throw new GarageError(400, 'VALIDATION_ERROR', 'Проверьте фильтры.', z.flattenError(filters.error).fieldErrors);
     }
-    return authJson(await listExpenses(scope, filters.data));
+    return authJson(await listExpenses(scope, filters.data, item));
   });
 }
 

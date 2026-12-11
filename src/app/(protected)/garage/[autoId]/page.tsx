@@ -11,7 +11,10 @@ async function AutoContent({ params, searchParams }: PageProps<'/garage/[autoId]
   const [{ autoId }, { ownershipId }] = await Promise.all([params, searchParams]);
   const { item, scope } = await loadHistoryAuto(autoId, ownershipId);
   const today = garageToday();
-  const metrics = await getAutoAnalyticsMetrics(scope, today);
+  const metrics = await getAutoAnalyticsMetrics(scope, today, {
+    startedAt: item.startedAt,
+    endedAt: item.endedAt,
+  });
   return <AutoScreen item={item} today={today} {...metrics} />;
 }
 

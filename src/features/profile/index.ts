@@ -1,2 +1,2 @@
 export { ProfileNameForm } from './profile-name-form';
-export { SessionSettings } from './session-settings';
+export { SessionSettings, type SessionLoad } from './session-settings';

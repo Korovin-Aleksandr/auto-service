@@ -33,7 +33,8 @@ export const expense = pgTable('expenses', {
     foreignColumns: [autoEvent.id, autoEvent.ownershipId, autoEvent.autoId, autoEvent.authorId],
   }).onDelete('cascade'),
   unique('expense_context_key').on(table.id, table.ownershipId, table.autoId, table.authorId),
-  index('expense_ownership_date_idx').on(table.ownershipId, table.expenseDate),
+  index('expense_ownership_date_idx').on(table.ownershipId, table.expenseDate, table.createdAt, table.id),
+  check('expense_title_check', sql`length(btrim(${table.title})) > 0`),
   check('expense_amount_check', sql`${table.amount} between 0 and 99999999999`),
   check('expense_category_check', sql`
     ${table.categoryId} in (
@@ -42,8 +43,8 @@ export const expense = pgTable('expenses', {
     )
   `),
   check('expense_source_check', sql`
-    (${table.source} = 'event' and ${table.eventId} is not null)
-    or (${table.source} = 'manual' and ${table.eventId} is null)
+    (${table.source} = 'event' and ${table.eventId} is not null and ${table.categoryId} <> 'fuel')
+    or (${table.source} = 'manual' and ${table.eventId} is null and ${table.categoryId} <> 'fuel')
     or (${table.source} = 'fuel' and ${table.eventId} is null and ${table.categoryId} = 'fuel')
   `),
 ]);

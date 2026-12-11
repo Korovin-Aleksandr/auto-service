@@ -1,30 +1,68 @@
 # Auto — документация проекта
 
-Версия 0.1 · 01.12.2026 · Предварительная спецификация
-
-Цифровой гараж и бортжурнал автомобиля с накоплением истории по VIN. Документы предназначены для помещения в Git-репозиторий проекта и использования разработчиком и AI-агентами.
+Цифровой гараж и бортжурнал автомобиля с накоплением истории по VIN. Документы находятся в Git-репозитории проекта и используются разработчиками и AI-агентами.
 
 ## Локальный запуск
 
-Установите зависимости через `npm ci`. Если локального `.env` ещё нет, скопируйте `.env.example` и проверьте, что `DATABASE_URL` указывает на локальную базу. Задайте `BETTER_AUTH_SECRET` (например, результат `openssl rand -base64 32`). Запустите PostgreSQL и Mailpit, примените миграции и запустите приложение:
+Требуется Node.js `>= 22.18.0` и Docker Compose.
+
+Установите зависимости через `npm ci`. Если локального `.env` ещё нет, скопируйте `.env.example` в `.env`, проверьте `DATABASE_URL` и `S3_*`, и задайте `BETTER_AUTH_SECRET` (например, `openssl rand -base64 32`). Запустите PostgreSQL, Mailpit и RustFS (S3-совместимое хранилище), примените миграции и запустите приложение:
 
 ```sh
-docker compose up -d --wait postgres mailpit
+docker compose up -d --wait postgres mailpit rustfs
 node --env-file=.env ./node_modules/drizzle-kit/bin.cjs migrate
 npm run dev
 ```
 
-Команда `drizzle-kit migrate` применяет миграции из `drizzle/` к базе, указанной в `DATABASE_URL`. Приложение доступно на [localhost:3000](http://localhost:3000), почта локальной разработки — в [Mailpit](http://localhost:8025).
+- Приложение: [localhost:3000](http://localhost:3000)
+- Локальная почта (Mailpit): [localhost:8025](http://localhost:8025)
+- Локальное S3-хранилище (RustFS Console): [localhost:9001](http://localhost:9001) (бакет создаётся приложением автоматически в dev-режиме; в production бакет создаётся заранее приватным)
 
-В production задайте HTTPS-адрес приложения в `BETTER_AUTH_URL` и параметры SMTP из `.env.example` в секретах сервера. Для SaM oTPravil используйте выданные провайдером доступы и TLS. На прокси и хостинге исключите запросы подтверждения и сброса пароля из журналов с полными URL.
+### Полезные команды
+
+```sh
+npm run lint          # ESLint (включая проверку границ FSD)
+npx tsc --noEmit      # Проверка типов TypeScript
+npm run build         # Production-сборка Next.js (standalone)
+npm test              # Юнит-тесты (node --test)
+node --env-file=.env ./node_modules/drizzle-kit/bin.cjs generate --name <migration_name>
+```
 
 ## Гараж и справочник
 
-Миграции этапа 2 создают таблицы гаража и заполняют стартовый справочник. Существующий аккаунт с ролью `admin` может добавлять и переименовывать марки и модели на странице `/admin`. Роль назначает оператор базы данных для выбранного аккаунта. Регистрация создаёт пользователей с ролью `user`.
+Миграции `0002_garage_catalog.sql` и `0003_journal_mileage.sql` создают стартовый справочник марок/моделей и категорий событий. Аккаунт с ролью `admin` и подтверждённым email может добавлять и переименовывать марки и модели на `/admin`. Регистрация создаёт пользователей с ролью `user`; повысить роль можно в PostgreSQL:
 
-Укажите `SUPPORT_EMAIL` в окружении, чтобы при конфликте VIN форма показывала ссылку на поддержку.
+```sql
+UPDATE "user" SET role = 'admin' WHERE email = 'admin@example.com';
+```
 
-## Содержание
+Укажите `SUPPORT_EMAIL` в окружении, чтобы при конфликте VIN и на экране настроек владения отображалась ссылка на поддержку.
+
+## Production-развёртывание и резервное копирование
+
+Для production предусмотрены `Dockerfile` (multi-stage standalone-сборка) и `compose.prod.yml` (PostgreSQL без публикации порта наружу, приложение слушает `127.0.0.1:3000` за TLS reverse-proxy):
+
+1. Задайте HTTPS-адрес в `BETTER_AUTH_URL`, настройте `BETTER_AUTH_TRUSTED_PROXIES` / `BETTER_AUTH_IP_HEADERS` под ваш reverse-proxy (обязательно для корректного rate-limiting Better Auth) и параметры SMTP ([SaM oTPravil](https://samotpravil.ru/smtp-basic)) и приватного S3-бакета (`S3_FORCE_PATH_STYLE=false` для virtual-hosted-style).
+2. На прокси исключите запросы `/verify-email`, `/reset-password` и `/api/auth/reset-password/*` из логов с полными URL.
+3. Примените миграции (`drizzle-kit migrate`), затем запустите стек:
+
+```sh
+docker compose -f compose.prod.yml up -d --build
+```
+
+### Резервное копирование и восстановление
+
+- **PostgreSQL (создание дампа):**
+  ```sh
+  docker exec auto-service-postgres-prod pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB" > "backup_$(date +%F_%H%M).dump"
+  ```
+- **PostgreSQL (восстановление на тестовую/новую БД):**
+  ```sh
+  docker exec -i auto-service-postgres-prod pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists < backup.dump
+  ```
+- **S3-вложения:** включите версионирование/репликацию приватного бакета у S3-провайдера либо регулярную синхронизацию (`aws s3 sync` / `rclone sync`) в отдельное резервное хранилище. Регулярно проверяйте восстановление на изолированном стенде.
+
+## Содержание документации
 
 | Файл | Содержание |
 |---|---|
@@ -35,5 +73,7 @@ npm run dev
 | [05-fuel-calculation.md](docs/05-fuel-calculation.md) | Согласованный алгоритм учёта топлива и тестовые примеры |
 | [06-business-rules.md](docs/06-business-rules.md) | Правила целостности, доступа, приватности и достоверности |
 | [07-architecture.md](docs/07-architecture.md) | Стек, FSD, серверный слой, инфраструктура |
-| [08-routes-and-api.md](docs/08-routes-and-api.md) | Маршруты, предварительные операции API |
+| [08-routes-and-api.md](docs/08-routes-and-api.md) | Маршруты, контракты API |
 | [09-development-roadmap.md](docs/09-development-roadmap.md) | Очередность разработки, критерии готовности, отложенные задачи |
+| [10-layer-structure.md](docs/10-layer-structure.md) | Детальная структура FSD-слоёв и соглашения |
+| [11-redesign-plan.md](docs/11-redesign-plan.md) | План переделки интерфейса под новые макеты (выполнен) |

@@ -3,17 +3,19 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CarFront, Gauge, Hash, Plus, Wallet } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState, type ChangeEvent, type ComponentProps, type ReactNode } from 'react';
+import { useRef, useState, useTransition, type ChangeEvent, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { Controller, useForm, useWatch, type FieldErrors } from 'react-hook-form';
 import type { z } from 'zod';
 
 import {
-  autoIdSchema, createAutoSchema, finishOwnershipSchema, formatPriceInput,
+  autoIdSchema, createAutoSchema, finishOwnershipSchema,
   type AutoInput, type CatalogItem, type CatalogModel, type OwnedAuto,
 } from '@/entities/auto';
 import { autoFuelTypeIds, autoFuelTypeNames, profileFuelType } from '@/entities/fuel';
+import { formatCalendarDate } from '@/shared/lib/calendar-date';
 import { applyRequestError } from '@/shared/lib/form-errors';
 import { RequestError, sendJson } from '@/shared/lib/json-request';
+import { formatPriceInput } from '@/shared/lib/ruble-amount';
 import { DatePicker } from '@/shared/ui/date-picker';
 import { Field, Submit } from '@/shared/ui/form-field';
 
@@ -49,6 +51,8 @@ export function AutoForms({
   item, brands, models, today, supportEmail, extraSection, hasExtraChanges = false, onSaveExtra, onDiscardExtra,
 }: AutoFormsProps) {
   const router = useRouter();
+  const submitting = useRef(false);
+  const [leaving, startTransition] = useTransition();
   const [unavailable, setUnavailable] = useState(false);
   const [showCharacteristics, setShowCharacteristics] = useState(Boolean(item));
   const [finishing, setFinishing] = useState(false);
@@ -101,10 +105,10 @@ export function AutoForms({
   }
 
   async function saveAuto(values: AutoInput, stay: boolean) {
-    if (finishing) return;
+    if (finishing || submitting.current) return;
     const payload: Record<string, unknown> = item
       ? Object.fromEntries(autoFields
-        .filter((key) => key !== 'vin' && values[key] !== savedValues?.[key])
+        .filter((key) => key !== 'vin' && key !== 'startedAt' && values[key] !== savedValues?.[key])
         .map((key) => [key, values[key]]))
       : values;
     if (item && confirmPurchase && values.purchaseMileage !== '') {
@@ -112,6 +116,7 @@ export function AutoForms({
     }
     const hasFormChanges = !item || Object.keys(payload).length > 0;
     if (item && !hasFormChanges && !hasExtraChanges) return;
+    submitting.current = true;
     setUnavailable(false);
     setSaveNotice('');
     try {
@@ -125,19 +130,20 @@ export function AutoForms({
         await onSaveExtra();
       }
       if (stay) {
+        submitting.current = false;
         setSaveNotice('Изменения сохранены.');
         router.refresh();
         return;
       }
-      if (item) {
-        router.replace('/garage/' + item.id);
+      const targetHref = item
+        ? '/garage/' + item.id
+        : '/garage/' + autoIdSchema.parse(response && typeof response === 'object' && 'id' in response ? response.id : null);
+      startTransition(() => {
+        router.replace(targetHref);
         router.refresh();
-        return;
-      }
-      const id = autoIdSchema.parse(response && typeof response === 'object' && 'id' in response ? response.id : null);
-      router.replace('/garage/' + id);
-      router.refresh();
+      });
     } catch (error) {
+      submitting.current = false;
       setUnavailable(error instanceof RequestError && error.code === 'VIN_UNAVAILABLE');
       setError('root', { message: applyRequestError<AutoInput>(error, autoFields, setError) });
     }
@@ -147,7 +153,13 @@ export function AutoForms({
     if (invalid.fuelType || detailFields.some(([key]) => invalid[key])) setShowCharacteristics(true);
   }
 
-  const submitAuto = (stay: boolean) => handleSubmit((values) => saveAuto(values, stay), handleInvalid);
+  function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
+    void handleSubmit((values) => saveAuto(values, false), handleInvalid)(event);
+  }
+
+  function handleSaveAndStay() {
+    void handleSubmit((values) => saveAuto(values, true), handleInvalid)();
+  }
 
   function handleBrandChange(event: ChangeEvent<HTMLSelectElement>) {
     void brandProps.onChange(event);
@@ -155,8 +167,8 @@ export function AutoForms({
   }
 
   return <>
-    <form noValidate onSubmit={submitAuto(false)}>
-      <fieldset className={styles.formFields} disabled={finishing || isSubmitting}>
+    <form noValidate onSubmit={handleFormSubmit}>
+      <fieldset className={styles.formFields} disabled={finishing || isSubmitting || leaving}>
         <div className={styles.form}>
           {extraSection}
           <section className={styles.panel}>
@@ -199,12 +211,22 @@ export function AutoForms({
           <section className={styles.panel}>
             <h2>Владение</h2>
             <div className={styles.grid}>
-              <Field label="Дата приобретения" error={errors.startedAt?.message}>
-                {(props) => <Controller name="startedAt" control={control} render={({ field }) =>
-                  <DatePicker {...props} {...field} label="Дата приобретения" max={today} required
-                    onChange={(value) => { resetPurchaseConfirmation(); field.onChange(value); }} />
-                } />}
-              </Field>
+              {item ? (
+                <div className={styles.readonlyField}>
+                  <p className={styles.muted}>
+                    Дата приобретения: <strong>{formatCalendarDate(item.startedAt)}</strong>. Изменить дату начала владения можно только через поддержку
+                    {supportEmail ? <> (<a href={'mailto:' + supportEmail}>{supportEmail}</a>)</> : ''}.
+                  </p>
+                  <input type="hidden" {...register('startedAt')} />
+                </div>
+              ) : (
+                <Field label="Дата приобретения" error={errors.startedAt?.message}>
+                  {(props) => <Controller name="startedAt" control={control} render={({ field }) =>
+                    <DatePicker {...props} {...field} label="Дата приобретения" max={today} required
+                      onChange={(value) => { resetPurchaseConfirmation(); field.onChange(value); }} />
+                  } />}
+                </Field>
+              )}
               <Field label="Пробег при покупке, км" error={errors.purchaseMileage?.message} icon={<Gauge size={18} />}>
                 {(props) => <input {...props} {...purchaseMileageProps} inputMode="numeric"
                   onChange={handlePurchaseMileageChange} />}
@@ -225,8 +247,8 @@ export function AutoForms({
             {errors.root.message}
             {unavailable && supportEmail && <> <a href={'mailto:' + supportEmail}>Написать в поддержку</a></>}
           </p>}
-          <Submit saving={isSubmitting} disabled={Boolean(item) && !isDirty && !hasExtraChanges} className={styles.submit}>
-            {item ? 'Сохранить изменения' : <><Plus size={19} /> Добавить автомобиль</>}
+          <Submit saving={isSubmitting || leaving} disabled={Boolean(item) && !isDirty && !hasExtraChanges} className={styles.submit}>
+            {item ? 'Сохранить изменения' : <><Plus size={19} aria-hidden="true" /> Добавить автомобиль</>}
           </Submit>
         </div>
       </fieldset>
@@ -239,7 +261,7 @@ export function AutoForms({
       savingAuto={isSubmitting}
       autoChanges={isDirty || hasExtraChanges}
       saveNotice={saveNotice}
-      onSaveAuto={() => void submitAuto(true)()}
+      onSaveAuto={handleSaveAndStay}
       onDiscardAuto={() => {
         reset();
         onDiscardExtra?.();

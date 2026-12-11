@@ -25,7 +25,7 @@ export function authJson(body: object, init?: ResponseInit) {
   return Response.json(body, { ...init, headers });
 }
 
-export function authSuccess(headers?: Headers) {
+function authSuccess(headers?: Headers) {
   return authJson({ success: true } satisfies AuthSuccessDto, { headers });
 }
 
@@ -46,7 +46,7 @@ export function forwardedAuthHeaders(response: Response) {
   for (const cookie of response.headers.getSetCookie()) {
     headers.append('Set-Cookie', cookie);
   }
-  const retryAfter = response.headers.get('Retry-After');
+  const retryAfter = response.headers.get('Retry-After') ?? response.headers.get('X-Retry-After');
   if (retryAfter) headers.set('Retry-After', retryAfter);
   return headers;
 }

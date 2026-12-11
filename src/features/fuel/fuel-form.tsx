@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertTriangle, Clock3, Coins, Fuel, Route } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -22,6 +22,7 @@ type FuelFormProps = {
   historyApi: string;
   detailUrl: string;
   today: string;
+  startedAt: string;
   initialTime: string;
   showGasolineGrades: boolean;
   record?: FuelRecordDto;
@@ -33,18 +34,23 @@ type FuelFormProps = {
 const savedRecordSchema = z.object({ record: z.object({ id: z.uuid() }) });
 
 export function FuelForm({
-  historyApi, detailUrl, today, initialTime, showGasolineGrades, record, extraSection, hasExtraChanges = false,
+  historyApi, detailUrl, today, startedAt, initialTime, showGasolineGrades, record, extraSection, hasExtraChanges = false,
   onSaveExtra,
 }: FuelFormProps) {
   const router = useRouter();
   const gradeErrorId = useId();
   const requestId = useRef<string | null>(null);
   const submitting = useRef(false);
+  const currentVersion = useRef(record?.version ?? 1);
   const [leaving, startTransition] = useTransition();
   const [message, setMessage] = useState('');
   const [pendingMileage, setPendingMileage] = useState<string>();
+  const resolver = useMemo(
+    () => zodResolver(fuelFormSchema(initialTime, showGasolineGrades, startedAt)),
+    [initialTime, showGasolineGrades, startedAt],
+  );
   const { control, register, handleSubmit, getValues, reset, setError, clearErrors, formState } = useForm<FuelDraft, unknown, FuelValues>({
-    resolver: zodResolver(fuelFormSchema(initialTime, showGasolineGrades)),
+    resolver,
     defaultValues: {
       ...moscowDateTime(initialTime),
       fuelType: showGasolineGrades ? record?.fuelType ?? '' : '',
@@ -60,6 +66,7 @@ export function FuelForm({
 
   async function save(values: FuelValues, confirmMileage = false) {
     if (submitting.current) return;
+    if (record && !formState.isDirty && !hasExtraChanges) return;
     submitting.current = true;
     setMessage('');
     setPendingMileage(undefined);
@@ -70,9 +77,12 @@ export function FuelForm({
       const body = { ...values, confirmMileage };
       let result: unknown;
       if (record) {
-        if (formState.isDirty || !hasExtraChanges) {
+        if (formState.isDirty) {
           const [path, query] = historyApi.split('?');
-          result = await sendJson(`${path}/${record.id}?${query}`, 'PATCH', { ...body, version: record.version });
+          result = await sendJson(`${path}/${record.id}?${query}`, 'PATCH', {
+            ...body, version: currentVersion.current,
+          });
+          currentVersion.current += 1;
           reset(getValues());
         }
         if (hasExtraChanges && onSaveExtra) {
@@ -119,7 +129,7 @@ export function FuelForm({
     <div className={styles.fields}>
       <Controller control={control} name="date" render={({ field, fieldState }) => (
         <Field label="Дата заправки" error={fieldState.error?.message}>
-          {(props) => <DatePicker {...props} {...field} label="Дата заправки" max={today} required />}
+          {(props) => <DatePicker {...props} {...field} label="Дата заправки" min={startedAt} max={today} required />}
         </Field>
       )} />
       <Field label="Время, МСК" error={errors.time?.message} icon={<Clock3 size={18} />}>
