@@ -1,8 +1,9 @@
-import { ChevronRight, UserRound } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import type { ProfileDto } from '@/entities/profile';
+import { AvatarUpload } from '@/features/attachments';
 import { ProfileNameForm } from '@/features/profile';
 
 import styles from './profile.module.css';
@@ -22,9 +23,7 @@ export function ProfileScreen({ profile, admin, signOut }: ProfileScreenProps) {
   return <div className={styles.page}>
     <section className={styles.panel}>
       <div className={styles.profileHeading}>
-        <span className={styles.avatar}>
-          <UserRound size={25} aria-hidden="true" />
-        </span>
+        <AvatarUpload hasAvatar={profile.hasAvatar} />
         <div><h2>{profile.name}</h2><p className={styles.muted}>{profile.email}</p></div>
       </div>
       <dl className={styles.specs}>

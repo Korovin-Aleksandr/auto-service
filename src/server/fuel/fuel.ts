@@ -3,6 +3,7 @@ import 'server-only';
 import { and, eq, sql } from 'drizzle-orm';
 
 import { calculateRefuelingCost, fuelTypeNames, profileFuelType, type AutoFuelType, type CreateFuel, type DeleteFuel, type EditFuel, type FuelType } from '@/entities/fuel';
+import { getRecordAttachmentKeys, removeStorageKeys } from '@/server/attachments/service';
 import { getDb, type Transaction } from '@/server/db';
 import { auto, expense, fuelRecord } from '@/server/db/schema';
 import { GarageError, inaccessible } from '@/server/garage/access';
@@ -147,15 +148,18 @@ export function editFuelRecord(scope: MileageScope, id: string, data: EditFuel) 
   }));
 }
 
-export function removeFuelRecord(scope: MileageScope, id: string, { version }: DeleteFuel) {
-  return getDb().transaction(async (tx) => {
+export async function removeFuelRecord(scope: MileageScope, id: string, { version }: DeleteFuel) {
+  const keys = await getDb().transaction(async (tx) => {
     await fuelRecordForWrite(tx, scope, id, version);
 
+    const attachmentKeys = await getRecordAttachmentKeys(tx, { fuelRecordId: id });
     const [removed] = await tx.delete(fuelRecord).where(fuelForWrite(scope, id, version))
       .returning({ expenseId: fuelRecord.expenseId });
     if (!removed) throw staleRecord();
     const [payment] = await tx.delete(expense).where(linkedFuelExpense(scope, removed.expenseId))
       .returning({ id: expense.id });
     if (!payment) throw new Error('Missing fuel expense');
+    return attachmentKeys;
   });
+  await removeStorageKeys(keys);
 }

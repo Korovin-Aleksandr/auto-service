@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { analyticsPeriodSchema, statisticsUrl } from '@/entities/analytics';
 import { autoIdSchema } from '@/entities/auto';
 import { expenseFiltersSchema } from '@/entities/expense';
+import { listAttachments } from '@/server/attachments/service';
 import { readManualExpense } from '@/server/expenses/expenses';
 import { garageToday } from '@/server/garage/autos';
 import { localHref } from '@/shared/lib/local-href';
@@ -29,8 +30,10 @@ async function ExpensesContent({ params, searchParams }: PageProps<'/garage/[aut
     const id = autoIdSchema.safeParse(search.edit);
     if (!id.success) notFound();
     const record = await readManualExpense(scope, id.data).catch(historyNotFound);
-    if (item.status === 'ended') return <ExpenseDetails auto={item} record={record} />;
-    return <ExpenseEditor auto={item} today={garageToday()} returnUrl={localHref(search.returnTo) ?? statistics} record={record} />;
+    const attachments = await listAttachments(scope, { expenseId: record.id });
+    if (item.status === 'ended') return <ExpenseDetails auto={item} record={record} attachments={attachments} />;
+    return <ExpenseEditor auto={item} today={garageToday()} returnUrl={localHref(search.returnTo) ?? statistics}
+      record={record} attachments={attachments} />;
   }
   if (search.new === '1' && item.status === 'active') {
     return <ExpenseEditor auto={item} today={garageToday()} returnUrl={localHref(search.returnTo) ?? statistics}

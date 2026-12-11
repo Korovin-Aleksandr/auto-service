@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 
 import { autoIdSchema } from '@/entities/auto';
 import { eventUrl } from '@/entities/auto-event';
+import { listAttachments } from '@/server/attachments/service';
 import { readEvent } from '@/server/events/events';
 import { garageToday } from '@/server/garage/autos';
 import { localHref } from '@/shared/lib/local-href';
@@ -17,11 +18,13 @@ async function EventContent({ params, searchParams }: PageProps<'/garage/[autoId
   const id = autoIdSchema.safeParse(eventId);
   if (!id.success) notFound();
   const event = await readEvent(scope, item.startedAt, id.data).catch(historyNotFound);
+  const attachments = await listAttachments(scope, { eventId: event.id });
   if (edit === '1') {
     if (item.status === 'ended') redirect(eventUrl(item.id, item.ownershipId, '/' + event.id));
-    return <EventEditor auto={item} event={event} today={garageToday()} returnTo={localHref(returnTo)} />;
+    return <EventEditor auto={item} event={event} attachments={attachments} today={garageToday()}
+      returnTo={localHref(returnTo)} />;
   }
-  return <EventScreen auto={item} event={event} returnTo={localHref(returnTo)} />;
+  return <EventScreen auto={item} event={event} attachments={attachments} returnTo={localHref(returnTo)} />;
 }
 
 export default function EventPage(props: PageProps<'/garage/[autoId]/journal/[eventId]'>) {

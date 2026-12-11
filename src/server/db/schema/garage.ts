@@ -1,9 +1,10 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint, boolean, check, date, foreignKey, index, integer, numeric, pgTable, text, timestamp,
-  unique, uniqueIndex, uuid, varchar,
+  unique, uniqueIndex, uuid, varchar, type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
+import { attachment } from './attachments';
 import { user } from './auth';
 
 export const autoBrand = pgTable('auto_brands', {
@@ -73,6 +74,7 @@ export const autoOwnership = pgTable('auto_ownerships', {
   source: text('source', { enum: ['user_declared'] }).default('user_declared').notNull(),
   verificationStatus: text('verification_status', { enum: ['unverified'] }).default('unverified').notNull(),
   isPrimary: boolean('is_primary').default(false).notNull(),
+  coverImageId: uuid('cover_image_id').references((): AnyPgColumn => attachment.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull(),
 }, (table) => [

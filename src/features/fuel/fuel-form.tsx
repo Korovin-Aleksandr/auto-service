@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertTriangle, Clock3, Coins, Fuel, Route } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useId, useRef, useState, useTransition, type FormEvent } from 'react';
+import { useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -25,11 +25,17 @@ type FuelFormProps = {
   initialTime: string;
   showGasolineGrades: boolean;
   record?: FuelRecordDto;
+  extraSection?: ReactNode;
+  hasExtraChanges?: boolean;
+  onSaveExtra?: () => Promise<void>;
 };
 
 const savedRecordSchema = z.object({ record: z.object({ id: z.uuid() }) });
 
-export function FuelForm({ historyApi, detailUrl, today, initialTime, showGasolineGrades, record }: FuelFormProps) {
+export function FuelForm({
+  historyApi, detailUrl, today, initialTime, showGasolineGrades, record, extraSection, hasExtraChanges = false,
+  onSaveExtra,
+}: FuelFormProps) {
   const router = useRouter();
   const gradeErrorId = useId();
   const requestId = useRef<string | null>(null);
@@ -37,7 +43,7 @@ export function FuelForm({ historyApi, detailUrl, today, initialTime, showGasoli
   const [leaving, startTransition] = useTransition();
   const [message, setMessage] = useState('');
   const [pendingMileage, setPendingMileage] = useState<string>();
-  const { control, register, handleSubmit, getValues, setError, clearErrors, formState } = useForm<FuelDraft, unknown, FuelValues>({
+  const { control, register, handleSubmit, getValues, reset, setError, clearErrors, formState } = useForm<FuelDraft, unknown, FuelValues>({
     resolver: zodResolver(fuelFormSchema(initialTime, showGasolineGrades)),
     defaultValues: {
       ...moscowDateTime(initialTime),
@@ -64,14 +70,21 @@ export function FuelForm({ historyApi, detailUrl, today, initialTime, showGasoli
       const body = { ...values, confirmMileage };
       let result: unknown;
       if (record) {
-        const [path, query] = historyApi.split('?');
-        result = await sendJson(`${path}/${record.id}?${query}`, 'PATCH', { ...body, version: record.version });
+        if (formState.isDirty || !hasExtraChanges) {
+          const [path, query] = historyApi.split('?');
+          result = await sendJson(`${path}/${record.id}?${query}`, 'PATCH', { ...body, version: record.version });
+          reset(getValues());
+        }
+        if (hasExtraChanges && onSaveExtra) {
+          await onSaveExtra();
+        }
       } else {
         requestId.current ??= crypto.randomUUID();
         result = await sendJson(historyApi, 'POST', { ...body, requestId: requestId.current });
       }
       const saved = savedRecordSchema.safeParse(result);
-      const id = saved.success ? `&recordId=${saved.data.record.id}` : '';
+      const savedId = saved.success ? saved.data.record.id : record?.id;
+      const id = savedId ? `&recordId=${savedId}` : '';
       startTransition(() => {
         router.replace(`${detailUrl}${id}`);
         router.refresh();
@@ -134,6 +147,9 @@ export function FuelForm({ historyApi, detailUrl, today, initialTime, showGasoli
     <Field label="Пройденное расстояние, км" error={errors.distanceKm?.message} icon={<Route size={18} />}>
       {(props) => <input {...props} {...register('distanceKm')} inputMode="decimal" placeholder="Например, 360,5" required />}
     </Field>
+    {extraSection && <fieldset className={styles.extraFields} disabled={busy}>
+      {extraSection}
+    </fieldset>}
     {message && <p className={styles.error} role="alert">{message}</p>}
     {warning && <div className={styles.warning} role="alert">
       <p><AlertTriangle size={18} aria-hidden="true" />Новая дата меняет порядок ранее сохранённых показаний одометра.</p>
@@ -142,7 +158,7 @@ export function FuelForm({ historyApi, detailUrl, today, initialTime, showGasoli
         <button type="button" className={styles.primary} disabled={busy} onClick={confirmMileageChange}>Подтвердить дату</button>
       </div>
     </div>}
-    <Submit saving={busy} disabled={warning || (Boolean(record) && !formState.isDirty)}>
+    <Submit saving={busy} disabled={warning || (Boolean(record) && !formState.isDirty && !hasExtraChanges)}>
       {record ? 'Сохранить изменения' : 'Сохранить заправку'}
     </Submit>
   </form>;

@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Coins, Tag } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, useTransition, type FormEvent } from 'react';
+import { useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
 import { expenseCategoryIds, expenseCategoryNames, expenseSchema, type ExpenseCategoryId, type ExpenseDto, type ExpenseInput } from '@/entities/expense';
@@ -23,15 +23,20 @@ type ExpenseFormProps = {
   today: string;
   initialCategory?: ExpenseCategoryId;
   record?: ExpenseDto;
+  extraSection?: ReactNode;
+  hasExtraChanges?: boolean;
+  onSaveExtra?: () => Promise<void>;
 };
 
-export function ExpenseForm({ apiUrl, successUrl, today, initialCategory, record }: ExpenseFormProps) {
+export function ExpenseForm({
+  apiUrl, successUrl, today, initialCategory, record, extraSection, hasExtraChanges = false, onSaveExtra,
+}: ExpenseFormProps) {
   const router = useRouter();
   const requestId = useRef<string | null>(null);
   const submitting = useRef(false);
   const [leaving, startTransition] = useTransition();
   const [message, setMessage] = useState('');
-  const { control, register, handleSubmit, setError, clearErrors, formState } = useForm<ExpenseInput>({
+  const { control, register, handleSubmit, reset, setError, clearErrors, formState } = useForm<ExpenseInput>({
     resolver: zodResolver(expenseSchema, undefined, { raw: true }),
     defaultValues: {
       categoryId: record?.categoryId ?? (initialCategory && initialCategory !== 'fuel' ? initialCategory : 'other'),
@@ -51,7 +56,13 @@ export function ExpenseForm({ apiUrl, successUrl, today, initialCategory, record
 
     try {
       if (record) {
-        await sendJson(apiUrl, 'PATCH', { ...values, version: record.version });
+        if (isDirty || !hasExtraChanges) {
+          await sendJson(apiUrl, 'PATCH', { ...values, version: record.version });
+          reset(values);
+        }
+        if (hasExtraChanges && onSaveExtra) {
+          await onSaveExtra();
+        }
       } else {
         requestId.current ??= crypto.randomUUID();
         await sendJson(apiUrl, 'POST', { ...values, requestId: requestId.current });
@@ -94,8 +105,11 @@ export function ExpenseForm({ apiUrl, successUrl, today, initialCategory, record
     <Field label="Комментарий" error={errors.description?.message}>
       {(props) => <textarea {...props} {...register('description')} maxLength={500} rows={3} placeholder="По желанию" />}
     </Field>
+    {extraSection && <fieldset className={styles.extraFields} disabled={isSubmitting || leaving}>
+      {extraSection}
+    </fieldset>}
     {message && <p className={styles.error} role="alert">{message}</p>}
-    <Submit saving={isSubmitting || leaving} disabled={Boolean(record) && !isDirty}>
+    <Submit saving={isSubmitting || leaving} disabled={Boolean(record) && !isDirty && !hasExtraChanges}>
       {record ? 'Сохранить изменения' : 'Сохранить расход'}
     </Submit>
   </form>;

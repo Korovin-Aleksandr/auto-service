@@ -18,6 +18,13 @@
   border: 0;
 }
 
+.extraFields {
+  min-inline-size: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
 .gradeField legend {
   margin-bottom: 6px;
   font-weight: 650;

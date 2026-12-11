@@ -41,6 +41,7 @@ const ownedAutoSelection = {
   purchasePrice: autoOwnership.purchasePrice,
   salePrice: autoOwnership.salePrice,
   isPrimary: autoOwnership.isPrimary,
+  coverImageId: autoOwnership.coverImageId,
 };
 
 function ownedAutos<Fields extends SelectedFields>(fields: Fields) {

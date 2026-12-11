@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CarFront, Gauge, Ellipsis, SlidersHorizontal, Wallet, Wrench } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -41,9 +41,14 @@ type EventFormProps = {
   startedAt: string;
   event?: EventDetails;
   returnTo?: string;
+  extraSection?: ReactNode;
+  hasExtraChanges?: boolean;
+  onSaveExtra?: () => Promise<void>;
 };
 
-export function EventForm({ autoId, ownershipId, today, startedAt, event, returnTo }: EventFormProps) {
+export function EventForm({
+  autoId, ownershipId, today, startedAt, event, returnTo, extraSection, hasExtraChanges = false, onSaveExtra,
+}: EventFormProps) {
   const router = useRouter();
   const requestId = useRef<string | null>(null);
   const [message, setMessage] = useState('');
@@ -80,7 +85,13 @@ export function EventForm({ autoId, ownershipId, today, startedAt, event, return
       const query = `?ownershipId=${ownershipId}`;
       let id: string;
       if (event) {
-        await sendJson(`${base}/${event.id}${query}`, 'PATCH', { ...values, version: event.version, confirmMileage });
+        if (formState.isDirty || !hasExtraChanges) {
+          await sendJson(`${base}/${event.id}${query}`, 'PATCH', { ...values, version: event.version, confirmMileage });
+          reset(values);
+        }
+        if (hasExtraChanges && onSaveExtra) {
+          await onSaveExtra();
+        }
         id = event.id;
       } else {
         requestId.current ??= crypto.randomUUID();
@@ -167,9 +178,12 @@ export function EventForm({ autoId, ownershipId, today, startedAt, event, return
     <Field label="Стоимость работ, ₽" icon={<Wallet size={18} />} error={errors.workCost?.message}>
       {(props) => <input {...props} {...register('workCost')} inputMode="decimal" placeholder="По желанию" />}
     </Field>
+    {extraSection && <fieldset className={styles.extraFields} disabled={formState.isSubmitting}>
+      {extraSection}
+    </fieldset>}
     {message && <p className={styles.error} role="alert">{message}</p>}
     {conflict && <MileageConfirmation saving={formState.isSubmitting} onConfirm={confirmReading} />}
-    <Submit saving={formState.isSubmitting} disabled={Boolean(event) && !formState.isDirty}>
+    <Submit saving={formState.isSubmitting} disabled={Boolean(event) && !formState.isDirty && !hasExtraChanges}>
       {event ? 'Сохранить изменения' : 'Сохранить запись'}
     </Submit>
   </form>;

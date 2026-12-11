@@ -1,14 +1,17 @@
-import { Pencil } from 'lucide-react';
+import { Pencil, Paperclip } from 'lucide-react';
 import Link from 'next/link';
 
 import { statisticsUrl } from '@/entities/analytics';
+import type { AttachmentDto } from '@/entities/attachment';
 import { autoUrl, type OwnedAuto } from '@/entities/auto';
 import { formatFuelConsumption, fuelTypeNames, fuelUrl, profileFuelType, type FuelRecordDto } from '@/entities/fuel';
+import { AttachmentList } from '@/features/attachments';
 import { FuelForm, RemoveFuel } from '@/features/fuel';
 import { formatMoscowTimestamp } from '@/shared/lib/calendar-date';
 import { formatRubles } from '@/shared/lib/ruble-amount';
 import { HistoryAuto } from '@/widgets/history-navigation';
 
+import { FuelEditorForm } from './fuel-editor-form';
 import styles from './fuel.module.css';
 
 const number = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });
@@ -24,11 +27,12 @@ const resultMessages: Record<FuelResult, string> = {
 type FuelDetailsProps = {
   auto: OwnedAuto;
   record: FuelRecordDto;
+  attachments: AttachmentDto[];
   returnTo?: string;
   result?: FuelResult;
 };
 
-export function FuelDetails({ auto, record, returnTo, result }: FuelDetailsProps) {
+export function FuelDetails({ auto, record, attachments, returnTo, result }: FuelDetailsProps) {
   const calculation = record.calculation;
   return <div className={styles.screen}>
     <div className={styles.toolbar}>
@@ -59,6 +63,10 @@ export function FuelDetails({ auto, record, returnTo, result }: FuelDetailsProps
       {record.description && <p className={styles.description}>{record.description}</p>}
       <Link className={styles.textLink} href={statisticsUrl(auto.id, auto.ownershipId, { tab: 'expenses', period: 'all', category: 'fuel' })}>Расходы на топливо</Link>
     </section>
+    {!!attachments.length && <section className={styles.panel}>
+      <h2><Paperclip size={17} aria-hidden="true" /> Фото заправки</h2>
+      <AttachmentList autoId={auto.id} ownershipId={auto.ownershipId} items={attachments} />
+    </section>}
   </div>;
 }
 
@@ -69,9 +77,10 @@ type FuelEditorProps = {
   today: string;
   initialTime: string;
   record?: FuelRecordDto;
+  attachments?: AttachmentDto[];
 };
 
-export function FuelEditor({ auto, statistics, returnTo, today, initialTime, record }: FuelEditorProps) {
+export function FuelEditor({ auto, statistics, returnTo, today, initialTime, record, attachments }: FuelEditorProps) {
   const base = `/api/autos/${auto.id}/fuel`;
   const query = `?ownershipId=${auto.ownershipId}`;
   const fuelType = record ? profileFuelType(record.fuelType) : profileFuelType(auto.fuelType);
@@ -82,8 +91,11 @@ export function FuelEditor({ auto, statistics, returnTo, today, initialTime, rec
   const detailUrl = fuelUrl(auto.id, auto.ownershipId, { returnTo: returnTo ?? statistics, result: record ? 'updated' : 'added' });
   return <div className={styles.screen}>
     <HistoryAuto auto={auto} periods={[]} href={fuelUrl} />
-    <FuelForm key={record ? `${record.id}:${record.version}` : auto.ownershipId} historyApi={base + query}
-      detailUrl={detailUrl} showGasolineGrades={fuelType === 'gasoline'} {...{ today, initialTime, record }} />
+    {record
+      ? <FuelEditorForm auto={auto} record={record} attachments={attachments ?? []} historyApi={base + query}
+        detailUrl={detailUrl} showGasolineGrades={fuelType === 'gasoline'} today={today} initialTime={initialTime} />
+      : <FuelForm key={auto.ownershipId} historyApi={base + query}
+        detailUrl={detailUrl} showGasolineGrades={fuelType === 'gasoline'} today={today} initialTime={initialTime} />}
     {record && <RemoveFuel apiUrl={`${base}/${record.id}${query}`}
       returnUrl={returnTo ?? statistics} version={record.version} hasOdometer={record.odometer !== null} />}
   </div>;

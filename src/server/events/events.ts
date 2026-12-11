@@ -8,6 +8,7 @@ import {
   mainEventCategories, type CreateEvent, type EditEvent, type EventDetails, type EventFilters,
   type EventItem, type EventSnapshot, type EventSummary,
 } from '@/entities/auto-event';
+import { getRecordAttachmentKeys, removeStorageKeys } from '@/server/attachments/service';
 import { getDb, type Transaction } from '@/server/db';
 import { autoEvent, eventItem, eventRevision, expense } from '@/server/db/schema';
 import { syncEventExpense } from '@/server/expenses/event-expense';
@@ -188,12 +189,15 @@ export async function editEvent(scope: MileageScope, eventId: string, data: Edit
 }
 
 export async function removeEvent(scope: MileageScope, eventId: string, version: number) {
-  await getDb().transaction(async (tx) => {
+  const keys = await getDb().transaction(async (tx) => {
     await lockHistoryPeriod(tx, scope);
     const match = scopedEvents(scope, eventId);
     const [existing] = await tx.select({ version: autoEvent.version }).from(autoEvent).where(match);
     if (!existing) throw inaccessible();
     if (existing.version !== version) throw staleRecord();
+    const attachmentKeys = await getRecordAttachmentKeys(tx, { eventId });
     await tx.delete(autoEvent).where(match);
+    return attachmentKeys;
   });
+  await removeStorageKeys(keys);
 }

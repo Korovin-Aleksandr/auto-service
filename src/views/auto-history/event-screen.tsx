@@ -1,14 +1,17 @@
-import { Edit3, History, Package } from 'lucide-react';
+import { Edit3, History, Package, Paperclip } from 'lucide-react';
 import Link from 'next/link';
 
+import type { AttachmentDto } from '@/entities/attachment';
 import type { OwnedAuto } from '@/entities/auto';
 import {
   eventCategories, eventItemTypes, eventUrl, executionTypes, type EventDetails, type EventItem, type EventSnapshot,
 } from '@/entities/auto-event';
+import { AttachmentList } from '@/features/attachments';
 import { EventForm, RemoveHistoryRecord } from '@/features/auto-history';
 import { withQueryParam } from '@/shared/lib/local-href';
 import { formatRubles } from '@/shared/lib/ruble-amount';
 
+import { EventEditorForm } from './event-editor-form';
 import { formatDate, formatMileage, formatTimestamp } from './history-parts';
 import styles from './history.module.css';
 
@@ -43,10 +46,11 @@ function snapshotFields(event: EventSnapshot) {
 type EventScreenProps = {
   auto: OwnedAuto;
   event: EventDetails;
+  attachments: AttachmentDto[];
   returnTo?: string;
 };
 
-export function EventScreen({ auto, event, returnTo }: EventScreenProps) {
+export function EventScreen({ auto, event, attachments, returnTo }: EventScreenProps) {
   const { id, ownershipId } = auto;
   const editable = auto.status === 'active';
   const journal = eventUrl(id, ownershipId);
@@ -74,6 +78,10 @@ export function EventScreen({ auto, event, returnTo }: EventScreenProps) {
       <h2 className={styles.withIcon}><Package size={19} aria-hidden="true" /> Работы и запчасти</h2>
       <ItemList items={event.items} />
     </section>}
+    {!!attachments.length && <section className={styles.panel}>
+      <h2 className={styles.withIcon}><Paperclip size={19} aria-hidden="true" /> Фото и документы</h2>
+      <AttachmentList autoId={id} ownershipId={ownershipId} items={attachments} />
+    </section>}
     <section className={styles.panel}>
       <h2 className={styles.withIcon}><History size={19} aria-hidden="true" /> История изменений</h2>
       {event.revisions.length ? event.revisions.map(({ id: revisionId, createdAt, previousData, newData }) => {
@@ -100,7 +108,18 @@ export function EventScreen({ auto, event, returnTo }: EventScreenProps) {
   </div>;
 }
 
-export function EventEditor({ auto, today, event, returnTo }: { auto: OwnedAuto; today: string; event?: EventDetails; returnTo?: string }) {
-  return <EventForm key={event?.version ?? auto.ownershipId} autoId={auto.id} ownershipId={auto.ownershipId}
-    startedAt={auto.startedAt} today={today} event={event} returnTo={returnTo} />;
+type EventEditorProps = {
+  auto: OwnedAuto;
+  today: string;
+  event?: EventDetails;
+  attachments?: AttachmentDto[];
+  returnTo?: string;
+};
+
+export function EventEditor({ auto, today, event, attachments, returnTo }: EventEditorProps) {
+  if (event) {
+    return <EventEditorForm auto={auto} event={event} attachments={attachments ?? []} today={today} returnTo={returnTo} />;
+  }
+  return <EventForm key={auto.ownershipId} autoId={auto.id} ownershipId={auto.ownershipId}
+    startedAt={auto.startedAt} today={today} returnTo={returnTo} />;
 }

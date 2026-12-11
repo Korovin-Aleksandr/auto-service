@@ -100,6 +100,7 @@ export type OwnedAuto = {
   purchasePrice: number | null;
   salePrice: number | null;
   isPrimary: boolean;
+  coverImageId: string | null;
   currentMileage: {
     mileage: number;
     recordedAt: string;

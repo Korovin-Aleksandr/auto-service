@@ -12,6 +12,13 @@
   box-shadow: var(--shadow-card);
 }
 
+.extraFields {
+  min-inline-size: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
 .error {
   color: var(--negative-ink);
   font-size: 0.9rem;
