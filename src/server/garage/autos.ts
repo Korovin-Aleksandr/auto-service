@@ -1,12 +1,15 @@
 import 'server-only';
 
-import { and, desc, eq, gte, lte, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, lte, ne, sql } from 'drizzle-orm';
 import type { SelectedFields } from 'drizzle-orm/pg-core';
 import { cache } from 'react';
 
 import type { CreateAuto, EditAuto, FinishOwnership, GarageAuto, OwnedAuto } from '@/entities/auto';
 import { getDb, type Transaction } from '@/server/db';
-import { auto, autoBrand, autoEvent, autoModel, autoOwnership, expense, fuelRecord, mileageRecord, user } from '@/server/db/schema';
+import {
+  auto, autoBrand, autoEvent, autoLicensePlateHistory, autoModel, autoOwnership, expense, fuelRecord, mileageRecord, user,
+} from '@/server/db/schema';
+import { evaluateGamification } from '@/server/gamification';
 import { assertPurchaseSequence, mileageDescending, syncOwnershipMileage } from '@/server/mileage/store';
 import { moscowTimeZone } from '@/shared/lib/calendar-date';
 
@@ -30,6 +33,7 @@ const ownedAutoSelection = {
   bodyType: auto.bodyType,
   color: auto.color,
   ownershipId: autoOwnership.id,
+  licensePlate: autoOwnership.licensePlate,
   startedAt: autoOwnership.startedAt,
   endedAt: autoOwnership.endedAt,
   status: autoOwnership.status,
@@ -136,16 +140,39 @@ async function validateModel(tx: Transaction, brandId: string, modelId: string) 
   }
 }
 
+function licensePlateConflict() {
+  return new GarageError(409, 'LICENSE_PLATE_UNAVAILABLE', 'Этот гос. номер уже закреплён за другим активным автомобилем.', {
+    licensePlate: ['Этот гос. номер уже используется другим активным автомобилем.'],
+  });
+}
+
+function isLicensePlateConflict(error: unknown) {
+  const candidate = typeof error === 'object' && error !== null && 'cause' in error && error.cause
+    ? error.cause : error;
+  return typeof candidate === 'object' && candidate !== null
+    && (candidate as { code?: unknown }).code === '23505'
+    && (candidate as { constraint?: unknown }).constraint === 'auto_ownership_active_license_plate_key';
+}
+
+async function withLicensePlateConflict<T>(action: Promise<T>): Promise<T> {
+  try {
+    return await action;
+  } catch (error) {
+    if (isLicensePlateConflict(error)) throw licensePlateConflict();
+    throw error;
+  }
+}
+
 function splitCreateAuto({
-  nickname, description, startedAt, purchaseMileage, purchasePrice, ...characteristics
+  licensePlate, nickname, description, startedAt, purchaseMileage, purchasePrice, ...characteristics
 }: Omit<CreateAuto, 'vin'>) {
-  return { characteristics, period: { nickname, description, startedAt, purchaseMileage, purchasePrice } };
+  return { characteristics, period: { licensePlate, nickname, description, startedAt, purchaseMileage, purchasePrice } };
 }
 
 function splitEditAuto({
-  nickname, description, purchaseMileage, purchasePrice, ...characteristics
+  licensePlate, nickname, description, purchaseMileage, purchasePrice, ...characteristics
 }: Omit<EditAuto, 'confirmedPurchaseMileage'>) {
-  return { characteristics, period: { nickname, description, purchaseMileage, purchasePrice } };
+  return { characteristics, period: { licensePlate, nickname, description, purchaseMileage, purchasePrice } };
 }
 
 async function latestOwnershipRecordDate(tx: Transaction, ownershipId: string) {
@@ -180,12 +207,19 @@ export async function createAuto(userId: string, { vin, ...data }: CreateAuto) {
     const [created] = await tx.insert(auto).values({ ...characteristics, vin })
       .onConflictDoNothing({ target: auto.vin }).returning({ id: auto.id });
     if (!created) throw new GarageError(409, 'VIN_UNAVAILABLE', 'Этот VIN нельзя добавить в гараж. Обратитесь в поддержку, если считаете это ошибкой.');
-    const [ownership] = await tx.insert(autoOwnership).values({
+    const [ownership] = await withLicensePlateConflict(tx.insert(autoOwnership).values({
       ...period, autoId: created.id, userId,
-    }).returning({ id: autoOwnership.id });
+    }).returning({ id: autoOwnership.id }));
+    await tx.insert(autoLicensePlateHistory).values({
+      autoId: created.id,
+      ownershipId: ownership.id,
+      changedByUserId: userId,
+      licensePlate: period.licensePlate,
+    });
     await syncOwnershipMileage(tx, { userId, autoId: created.id, ownershipId: ownership.id },
       'purchase', data.startedAt, data.purchaseMileage);
-    return created;
+    const unlockedAchievements = await evaluateGamification(tx, { userId, autoId: created.id });
+    return { ...created, unlockedAchievements };
   });
 }
 
@@ -203,13 +237,28 @@ export async function editAuto(userId: string, autoId: string, data: EditAuto) {
       await tx.update(auto).set(characteristics).where(eq(auto.id, active.autoId));
     }
     if (Object.values(period).some((value) => value !== undefined)) {
-      await tx.update(autoOwnership).set(period).where(eq(autoOwnership.id, active.id));
+      await withLicensePlateConflict(tx.update(autoOwnership).set(period).where(eq(autoOwnership.id, active.id)));
+      if (period.licensePlate !== undefined && period.licensePlate !== active.licensePlate) {
+        const changedAt = new Date();
+        await tx.update(autoLicensePlateHistory)
+          .set({ effectiveTo: changedAt })
+          .where(and(eq(autoLicensePlateHistory.ownershipId, active.id), isNull(autoLicensePlateHistory.effectiveTo)));
+        await tx.insert(autoLicensePlateHistory).values({
+          autoId: active.autoId,
+          ownershipId: active.id,
+          changedByUserId: userId,
+          licensePlate: period.licensePlate,
+          effectiveFrom: changedAt,
+        });
+      }
       if (period.purchaseMileage !== undefined) {
         const scope = { userId, autoId, ownershipId: active.id };
         await assertPurchaseSequence(tx, scope, active.startedAt, period.purchaseMileage, confirmedPurchaseMileage);
         await syncOwnershipMileage(tx, scope, 'purchase', active.startedAt, period.purchaseMileage);
       }
     }
+    const unlockedAchievements = await evaluateGamification(tx, { userId, autoId: active.autoId });
+    return { unlockedAchievements };
   });
 }
 
@@ -238,6 +287,9 @@ export async function finishOwnership(userId: string, autoId: string, ownershipI
       endedAt: data.endedAt, saleMileage: data.saleMileage, salePrice: data.salePrice,
       status: 'ended', isPrimary: false,
     }).where(eq(autoOwnership.id, period.id));
+    await tx.update(autoLicensePlateHistory)
+      .set({ effectiveTo: new Date() })
+      .where(and(eq(autoLicensePlateHistory.ownershipId, period.id), isNull(autoLicensePlateHistory.effectiveTo)));
     await syncOwnershipMileage(tx, { userId, autoId, ownershipId }, 'sale', data.endedAt, data.saleMileage);
   });
 }

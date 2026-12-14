@@ -38,7 +38,7 @@ export const auto = pgTable('autos', {
   engineCode: varchar('engine_code', { length: 50 }),
   engineVolume: numeric('engine_volume', { precision: 4, scale: 2 }),
   horsepower: integer('horsepower'),
-  fuelType: varchar('fuel_type', { length: 50 }),
+  fuelType: varchar('fuel_type', { length: 50 }).notNull(),
   transmission: varchar('transmission', { length: 50 }),
   driveType: varchar('drive_type', { length: 50 }),
   bodyType: varchar('body_type', { length: 50 }),
@@ -56,12 +56,14 @@ export const auto = pgTable('autos', {
   check('auto_production_year_check', sql`${table.productionYear} between 1886 and 2100`),
   check('auto_engine_volume_check', sql`${table.engineVolume} >= 0`),
   check('auto_horsepower_check', sql`${table.horsepower} between 1 and 9999`),
+  check('auto_fuel_type_check', sql`${table.fuelType} in ('gasoline', 'diesel')`),
 ]);
 
 export const autoOwnership = pgTable('auto_ownerships', {
   id: uuid('id').defaultRandom().primaryKey(),
   autoId: uuid('auto_id').notNull().references(() => auto.id),
   userId: text('user_id').notNull().references(() => user.id),
+  licensePlate: varchar('license_plate', { length: 9 }).notNull(),
   startedAt: date('started_at').notNull(),
   endedAt: date('ended_at'),
   purchaseMileage: integer('purchase_mileage'),
@@ -80,6 +82,7 @@ export const autoOwnership = pgTable('auto_ownerships', {
 }, (table) => [
   unique('auto_ownership_context_key').on(table.id, table.autoId, table.userId),
   uniqueIndex('auto_ownership_active_auto_key').on(table.autoId).where(sql`${table.status} = 'active'`),
+  uniqueIndex('auto_ownership_active_license_plate_key').on(table.licensePlate).where(sql`${table.status} = 'active'`),
   uniqueIndex('auto_ownership_primary_user_key').on(table.userId).where(sql`${table.isPrimary}`),
   index('auto_ownership_user_auto_idx').on(table.userId, table.autoId),
   index('auto_ownership_auto_idx').on(table.autoId),
@@ -91,4 +94,26 @@ export const autoOwnership = pgTable('auto_ownerships', {
   check('auto_ownership_source_check', sql`${table.source} = 'user_declared' and ${table.verificationStatus} = 'unverified'`),
   check('auto_ownership_mileage_check', sql`${table.purchaseMileage} between 0 and 9999999 and ${table.saleMileage} between 0 and 9999999`),
   check('auto_ownership_price_check', sql`${table.purchasePrice} between 0 and 99999999999 and ${table.salePrice} between 0 and 99999999999`),
+  check('auto_ownership_license_plate_format', sql`${table.licensePlate} ~ '^[ABEKMHOPCTYX][0-9]{3}[ABEKMHOPCTYX]{2}[0-9]{2,3}$'`),
+]);
+
+export const autoLicensePlateHistory = pgTable('auto_license_plate_history', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  autoId: uuid('auto_id').notNull(),
+  ownershipId: uuid('ownership_id').notNull(),
+  changedByUserId: text('changed_by_user_id').notNull(),
+  licensePlate: varchar('license_plate', { length: 9 }).notNull(),
+  effectiveFrom: timestamp('effective_from', { withTimezone: true }).defaultNow().notNull(),
+  effectiveTo: timestamp('effective_to', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  foreignKey({
+    name: 'auto_license_plate_history_ownership_fk',
+    columns: [table.ownershipId, table.autoId, table.changedByUserId],
+    foreignColumns: [autoOwnership.id, autoOwnership.autoId, autoOwnership.userId],
+  }).onDelete('cascade'),
+  uniqueIndex('auto_license_plate_history_active_key').on(table.ownershipId).where(sql`${table.effectiveTo} is null`),
+  index('auto_license_plate_history_auto_idx').on(table.autoId, table.effectiveFrom),
+  check('auto_license_plate_history_format', sql`${table.licensePlate} ~ '^[ABEKMHOPCTYX][0-9]{3}[ABEKMHOPCTYX]{2}[0-9]{2,3}$'`),
+  check('auto_license_plate_history_range', sql`${table.effectiveTo} is null or ${table.effectiveTo} >= ${table.effectiveFrom}`),
 ]);

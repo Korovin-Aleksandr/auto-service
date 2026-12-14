@@ -74,8 +74,8 @@ export function getAuto(request: Request, autoId: string) {
 
 export function patchAuto(request: Request, autoId: string) {
   return handleGarageRequest(request, async (actor) => {
-    await editAuto(actor.id, garageId(autoId), await readGarageBody(request, editAutoSchema));
-    return authJson({ success: true });
+    const { unlockedAchievements } = await editAuto(actor.id, garageId(autoId), await readGarageBody(request, editAutoSchema));
+    return authJson({ success: true, unlockedAchievements });
   });
 }
 

@@ -57,6 +57,13 @@
       "when": 1797008363871,
       "tag": "0007_hardening_and_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797234637193,
+      "tag": "0008_gamification_and_license_plate",
+      "breakpoints": true
     }
   ]
 }

@@ -12,6 +12,7 @@ import { getRecordAttachmentKeys, removeStorageKeys } from '@/server/attachments
 import { getDb, type Transaction } from '@/server/db';
 import { autoEvent, eventItem, eventRevision, expense } from '@/server/db/schema';
 import { syncEventExpense } from '@/server/expenses/event-expense';
+import { evaluateGamification } from '@/server/gamification';
 import { GarageError, inaccessible } from '@/server/garage/access';
 import {
   assertHistoryDate, clampRangeToOwnership, lockHistoryPeriod, staleRecord,
@@ -150,7 +151,7 @@ export async function addEvent(scope: MileageScope, data: CreateEvent) {
     assertHistoryDate(data.eventDate, 'eventDate', period.startedAt);
     const { requestId: id, items, confirmMileage, workCost, ...values } = data;
     const [existing] = await tx.select({ id: autoEvent.id }).from(autoEvent).where(scopedEvents(scope, id));
-    if (existing) return existing;
+    if (existing) return { ...existing, unlockedAchievements: [] };
 
     const [created] = await tx.insert(autoEvent).values({
       ...values, id, autoId: scope.autoId, ownershipId: scope.ownershipId, authorId: scope.userId,
@@ -159,13 +160,14 @@ export async function addEvent(scope: MileageScope, data: CreateEvent) {
     await syncEventMileage(tx, scope, id, values, confirmMileage);
     if (items.length) await saveItems(tx, id, items);
     if (workCost != null) await syncEventExpense(tx, scope, id, { ...values, workCost });
-    return created;
+    const unlockedAchievements = await evaluateGamification(tx, { userId: scope.userId, autoId: scope.autoId });
+    return { ...created, unlockedAchievements };
   });
 }
 
 export async function editEvent(scope: MileageScope, eventId: string, data: EditEvent) {
   assertHistoryDate(data.eventDate, 'eventDate');
-  await getDb().transaction(async (tx) => {
+  return getDb().transaction(async (tx) => {
     const period = await lockHistoryPeriod(tx, scope);
     assertHistoryDate(data.eventDate, 'eventDate', period.startedAt);
     const match = scopedEvents(scope, eventId);
@@ -178,7 +180,9 @@ export async function editEvent(scope: MileageScope, eventId: string, data: Edit
 
     const previousData: EventSnapshot = { ...previousFields, items: await readItems(tx, eventId) };
     const amount = workCost === undefined ? previousData.workCost : workCost;
-    if (isDeepStrictEqual(previousData, { ...values, workCost: amount, items })) return;
+    if (isDeepStrictEqual(previousData, { ...values, workCost: amount, items })) {
+      return { unlockedAchievements: [] };
+    }
 
     await syncEventMileage(tx, scope, eventId, values, confirmMileage);
     const savedItems = isDeepStrictEqual(items, previousData.items)
@@ -194,6 +198,8 @@ export async function editEvent(scope: MileageScope, eventId: string, data: Edit
     await tx.insert(eventRevision).values({
       eventId, revisionAuthorId: scope.userId, previousData, newData, version: version + 1,
     });
+    const unlockedAchievements = await evaluateGamification(tx, { userId: scope.userId, autoId: scope.autoId });
+    return { unlockedAchievements };
   });
 }
 

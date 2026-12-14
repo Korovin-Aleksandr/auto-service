@@ -121,3 +121,64 @@
     padding: 24px;
   }
 }
+
+.levelCard {
+  gap: 0.7rem;
+}
+
+.levelTop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+}
+
+.levelHeading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.levelHeading svg {
+  color: var(--amber-ink);
+  flex-shrink: 0;
+}
+
+.levelPill {
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.xpRow {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.xpMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.xpTrack {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--divider);
+  overflow: hidden;
+}
+
+.xpFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}

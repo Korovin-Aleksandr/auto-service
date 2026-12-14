@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
 
+import { AchievementToastHost } from '@/features/gamification';
 import { getAuthSession } from '@/server/auth';
 import { listActiveAutoTargets } from '@/server/garage/autos';
 import { PrivateHeader, PrivateShellFrame, PrivateTabs } from '@/widgets/private-shell';
@@ -28,6 +29,7 @@ export default function ProtectedLayout({ children }: { children: ReactNode }) {
       tabs={<Suspense fallback={null}><ProtectedTabs /></Suspense>}
     >
       {children}
+      <AchievementToastHost />
     </PrivateShellFrame>
   );
 }

@@ -31,7 +31,8 @@ export function eventHttp(request: Request, autoId: string, eventId: string) {
     const { item, scope } = await getHistoryAuto(actor.id, autoId, ownershipId);
     const id = garageId(eventId);
     if (request.method === 'PATCH') {
-      await editEvent(scope, id, await readGarageBody(request, editEventSchema));
+      const { unlockedAchievements } = await editEvent(scope, id, await readGarageBody(request, editEventSchema));
+      return authJson({ success: true, unlockedAchievements });
     } else if (request.method === 'DELETE') {
       const { version } = await readGarageBody(request, eventVersionSchema);
       await removeEvent(scope, id, version);

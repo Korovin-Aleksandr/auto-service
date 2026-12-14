@@ -39,6 +39,8 @@ export const autoEvent = pgTable('auto_events', {
   }),
   unique('auto_event_context_key').on(table.id, table.ownershipId, table.autoId, table.authorId),
   index('auto_event_history_idx').on(table.ownershipId, table.eventDate, table.createdAt, table.id),
+  index('auto_event_auto_created_idx').on(table.autoId, table.createdAt),
+  index('auto_event_author_created_idx').on(table.authorId, table.createdAt),
   check('auto_event_mileage_check', sql`${table.mileage} between 0 and 9999999`),
   check('auto_event_execution_check', sql`${table.executionType} in ('self', 'service', 'dealer', 'unspecified')`),
   check('auto_event_visibility_check', sql`${table.visibility} = 'private'`),
@@ -110,6 +112,8 @@ export const mileageRecord = pgTable('mileage_records', {
     foreignColumns: [fuelRecord.id, fuelRecord.ownershipId, fuelRecord.autoId, fuelRecord.authorId],
   }).onDelete('cascade'),
   index('mileage_history_idx').on(table.ownershipId, table.recordedAt, table.createdAt, table.id),
+  index('mileage_auto_created_idx').on(table.autoId, table.createdAt),
+  index('mileage_author_manual_created_idx').on(table.authorId, table.createdAt).where(sql`${table.source} = 'manual'`),
   uniqueIndex('mileage_ownership_boundary_key').on(table.ownershipId, table.source)
     .where(sql`${table.source} in ('purchase', 'sale')`),
   check('mileage_value_check', sql`${table.mileage} between 0 and 9999999`),

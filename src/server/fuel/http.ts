@@ -16,8 +16,8 @@ export function fuelHttp(request: Request, autoId: string) {
     const search = new URL(request.url).searchParams;
     const { item, scope } = await getHistoryAuto(actor.id, autoId, search.get('ownershipId') ?? undefined);
     if (request.method === 'POST') {
-      const record = await addFuelRecord(scope, await readGarageBody(request, createFuelSchema));
-      return authJson({ record }, { status: 201 });
+      const result = await addFuelRecord(scope, await readGarageBody(request, createFuelSchema));
+      return authJson(result, { status: 201 });
     }
 
     const recordId = search.get('recordId');
@@ -45,7 +45,7 @@ export function fuelRecordHttp(request: Request, autoId: string, recordId: strin
     const { scope } = await getHistoryAuto(actor.id, autoId, ownershipId);
     const id = garageId(recordId);
     if (request.method === 'PATCH') {
-      return authJson({ record: await editFuelRecord(scope, id, await readGarageBody(request, editFuelSchema)) });
+      return authJson(await editFuelRecord(scope, id, await readGarageBody(request, editFuelSchema)));
     }
     if (request.method === 'DELETE') {
       await removeFuelRecord(scope, id, await readGarageBody(request, deleteFuelSchema));

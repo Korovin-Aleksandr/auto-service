@@ -18,6 +18,27 @@ export class RequestError extends Error {
   }
 }
 
+type JsonResponseListener = (payload: unknown) => void;
+
+const responseListeners = new Set<JsonResponseListener>();
+
+export function subscribeJsonResponse(listener: JsonResponseListener) {
+  responseListeners.add(listener);
+  return () => {
+    responseListeners.delete(listener);
+  };
+}
+
+function notifyJsonResponse(payload: unknown) {
+  for (const listener of responseListeners) {
+    try {
+      listener(payload);
+    } catch {
+      // Listener errors must never disrupt mutation handling.
+    }
+  }
+}
+
 export async function sendJson(url: string, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: object): Promise<unknown> {
   const response = await fetch(url, {
     method,
@@ -32,6 +53,7 @@ export async function sendJson(url: string, method: 'POST' | 'PATCH' | 'PUT' | '
       error.data?.code, error.data?.fieldErrors, error.data?.details,
     );
   }
+  notifyJsonResponse(result);
   return result;
 }
 

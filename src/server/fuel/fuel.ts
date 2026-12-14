@@ -6,6 +6,7 @@ import { calculateRefuelingCost, fuelTypeNames, profileFuelType, type AutoFuelTy
 import { getRecordAttachmentKeys, removeStorageKeys } from '@/server/attachments/service';
 import { getDb, type Transaction } from '@/server/db';
 import { auto, expense, fuelRecord } from '@/server/db/schema';
+import { evaluateGamification } from '@/server/gamification';
 import { GarageError, inaccessible } from '@/server/garage/access';
 import { garageDate } from '@/server/garage/autos';
 import { assertFuelDate, lockHistoryPeriod, staleRecord, type MileageScope } from '@/server/garage/history-access';
@@ -89,7 +90,7 @@ export function addFuelRecord(scope: MileageScope, data: CreateFuel) {
       fuelType: selectedFuel, gasStation, description, liters, distanceKm, odometer
     } = data;
     const existing = await findFuelRecord(tx, scope, id);
-    if (existing) return fuelRecordDto(existing);
+    if (existing) return { record: fuelRecordDto(existing), unlockedAchievements: [] };
 
     const [profile] = await tx.select({ fuelType: auto.fuelType }).from(auto).where(eq(auto.id, scope.autoId));
     const profileType = profileFuelType(profile?.fuelType);
@@ -114,7 +115,8 @@ export function addFuelRecord(scope: MileageScope, data: CreateFuel) {
     if (created.odometer !== null) {
       await syncFuelMileage(tx, scope, id, { recordedAt: date, mileage: created.odometer }, confirmMileage);
     }
-    return fuelRecordDto(created);
+    const unlockedAchievements = await evaluateGamification(tx, { userId: scope.userId, autoId: scope.autoId });
+    return { record: fuelRecordDto(created), unlockedAchievements };
   }));
 }
 
@@ -149,7 +151,8 @@ export function editFuelRecord(scope: MileageScope, id: string, data: EditFuel) 
     if (!payment) throw new Error('Missing fuel expense');
 
     await syncFuelMileage(tx, scope, id, { recordedAt: date, mileage: updated.odometer }, confirmMileage);
-    return fuelRecordDto(updated);
+    const unlockedAchievements = await evaluateGamification(tx, { userId: scope.userId, autoId: scope.autoId });
+    return { record: fuelRecordDto(updated), unlockedAchievements };
   }));
 }
 

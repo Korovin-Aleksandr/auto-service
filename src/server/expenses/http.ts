@@ -38,7 +38,8 @@ export function expenseHttp(request: Request, autoId: string, expenseId: string)
     const { scope } = await getHistoryAuto(actor.id, autoId, ownershipId);
     const id = garageId(expenseId);
     if (request.method === 'PATCH') {
-      await editExpense(scope, id, await readGarageBody(request, editExpenseSchema));
+      const { unlockedAchievements } = await editExpense(scope, id, await readGarageBody(request, editExpenseSchema));
+      return authJson({ success: true, unlockedAchievements });
     } else {
       const { version } = await readGarageBody(request, expenseVersionSchema);
       await removeExpense(scope, id, version);
