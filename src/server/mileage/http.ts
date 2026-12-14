@@ -27,7 +27,8 @@ export function mileageRecordHttp(request: Request, autoId: string, recordId: st
     const { scope } = await getHistoryAuto(actor.id, autoId, ownershipId);
     const id = garageId(recordId);
     if (request.method === 'PATCH') {
-      await editMileage(scope, id, await readGarageBody(request, editMileageSchema));
+      const { unlockedAchievements } = await editMileage(scope, id, await readGarageBody(request, editMileageSchema));
+      return authJson({ success: true, unlockedAchievements });
     } else {
       const { version } = await readGarageBody(request, mileageVersionSchema);
       await removeMileage(scope, id, version);

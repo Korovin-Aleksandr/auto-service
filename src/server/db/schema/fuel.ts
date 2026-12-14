@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
-  bigint, check, foreignKey, integer, numeric, pgTable, text, timestamp, unique, uniqueIndex, uuid, varchar,
+  bigint, check, foreignKey, index, integer, numeric, pgTable, text, timestamp, unique, uniqueIndex, uuid, varchar,
 } from 'drizzle-orm/pg-core';
 
 import type { FuelType } from '@/entities/fuel';
@@ -38,6 +38,8 @@ export const fuelRecord = pgTable('fuel_records', {
   }),
   unique('fuel_record_context_key').on(table.id, table.ownershipId, table.autoId, table.authorId),
   uniqueIndex('fuel_record_ownership_time_key').on(table.ownershipId, table.refueledAt),
+  index('fuel_record_auto_created_idx').on(table.autoId, table.createdAt),
+  index('fuel_record_author_created_idx').on(table.authorId, table.createdAt),
   check('fuel_record_type_check', sql`${table.fuelType} in ('ai92', 'ai95', 'ai98', 'ai100', 'diesel')`),
   check('fuel_record_liters_check', sql`${table.liters} > 0 and ${table.liters} <> 'NaN'::numeric`),
   check('fuel_record_price_check', sql`${table.pricePerLiter} > 0`),

@@ -8,6 +8,7 @@ import { fuelUrl } from '@/entities/fuel';
 import { getRecordAttachmentKeys, removeStorageKeys } from '@/server/attachments/service';
 import { getDb, type Transaction } from '@/server/db';
 import { expense, fuelRecord } from '@/server/db/schema';
+import { evaluateGamification } from '@/server/gamification';
 import { GarageError, inaccessible } from '@/server/garage/access';
 import {
   assertHistoryDate, clampRangeToOwnership, lockHistoryPeriod, staleRecord,
@@ -89,14 +90,15 @@ export function addExpense(scope: MileageScope, data: CreateExpense) {
     const { requestId: id, ...values } = data;
     const [existing] = await tx.select({ id: expense.id }).from(expense)
       .where(and(scopedExpenses(scope, id), eq(expense.source, 'manual')));
-    if (existing) return existing;
+    if (existing) return { ...existing, unlockedAchievements: [] };
 
     assertHistoryDate(values.expenseDate, 'expenseDate', period.startedAt);
     const [created] = await tx.insert(expense).values({
       ...values, id, source: 'manual', autoId: scope.autoId, ownershipId: scope.ownershipId, authorId: scope.userId,
     }).onConflictDoNothing({ target: expense.id }).returning({ id: expense.id });
     if (!created) throw staleRecord();
-    return created;
+    const unlockedAchievements = await evaluateGamification(tx, { userId: scope.userId, autoId: scope.autoId });
+    return { ...created, unlockedAchievements };
   });
 }
 
@@ -120,6 +122,8 @@ export function editExpense(scope: MileageScope, id: string, data: EditExpense) 
     const [updated] = await tx.update(expense).set({ ...values, version: version + 1 })
       .where(match).returning({ id: expense.id });
     if (!updated) throw staleRecord();
+    const unlockedAchievements = await evaluateGamification(tx, { userId: scope.userId, autoId: scope.autoId });
+    return { unlockedAchievements };
   });
 }
 

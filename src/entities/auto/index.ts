@@ -5,10 +5,21 @@ import type { MileageSource } from '@/entities/mileage/@x/auto';
 import { calendarDateSchema } from '@/shared/lib/calendar-date';
 import { rubleAmountSchema } from '@/shared/lib/ruble-amount';
 
+import { licensePlatePattern, normalizeLicensePlate } from './license-plate';
+
+export { licensePlatePattern, normalizeLicensePlate };
+
 export const autoIdSchema = z.uuid().toLowerCase();
 const vinSchema = z.string().trim().regex(
   /^[A-HJ-NPR-Za-hj-npr-z0-9]{17}$/, 'Введите 17 латинских букв и цифр без I, O и Q.',
 ).toUpperCase();
+
+export const licensePlateSchema = z.string()
+  .transform(normalizeLicensePlate)
+  .pipe(z.string().regex(
+    licensePlatePattern,
+    'Введите гос. номер формата A123BC77 или A123BC177 (допустимы 12 букв РФ и цифры).',
+  ));
 
 function textField(max: number) {
   return z.string().trim().max(max).transform((value) => value || null);
@@ -29,6 +40,7 @@ function decimalField(max: number, scale: number, positive = false) {
 }
 
 const fields = {
+  licensePlate: licensePlateSchema,
   brandId: z.uuid({ error: 'Выберите марку.' }),
   modelId: z.uuid({ error: 'Выберите модель.' }),
   generation: textField(80),
@@ -83,12 +95,13 @@ export type OwnedAuto = {
   engineCode: string | null;
   engineVolume: string | null;
   horsepower: number | null;
-  fuelType: string | null;
+  fuelType: string;
   transmission: string | null;
   driveType: string | null;
   bodyType: string | null;
   color: string | null;
   ownershipId: string;
+  licensePlate: string;
   startedAt: string;
   endedAt: string | null;
   status: 'active' | 'ended';

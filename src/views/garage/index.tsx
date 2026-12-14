@@ -10,7 +10,9 @@ import Link from 'next/link';
 import { attachmentThumbnailUrl, attachmentUrl } from '@/entities/attachment';
 import { autoUrl, type CatalogItem, type CatalogModel, type GarageAuto, type OwnedAuto } from '@/entities/auto';
 import { autoFuelTypeNames, formatFuelConsumption, profileFuelType } from '@/entities/fuel';
+import type { AchievementScope, GamificationCollectionDto, GamificationSummaryDto } from '@/entities/gamification';
 import { AutoForms, CopyVin, PrimaryButton } from '@/features/auto';
+import { GamificationCollection } from '@/features/gamification';
 import { formatCalendarDate } from '@/shared/lib/calendar-date';
 import { formatRubles } from '@/shared/lib/ruble-amount';
 import { ScreenHeader } from '@/shared/ui/screen-header';
@@ -66,7 +68,7 @@ function AutoCover({ item, detailed = false }: { item: OwnedAuto; detailed?: boo
     {detailed ? <div className={styles.coverTitle}>
       <h2>{item.nickname || title(item)}</h2>
       {item.nickname && <p>{title(item)}</p>}
-      <div className={styles.vin}>VIN: {item.vin} <CopyVin key={item.vin} vin={item.vin} /></div>
+      <div className={styles.vin}>{item.licensePlate} · VIN: {item.vin} <CopyVin key={item.vin} vin={item.vin} /></div>
       <AutoSpecs item={item} />
     </div> : <span className={item.status === 'active' ? styles.activeBadge : styles.archiveBadge}>
       {item.status === 'ended' ? 'В архиве' : item.isPrimary ? 'Основной' : 'Активный'}
@@ -84,7 +86,7 @@ function AutoCard({ item }: { item: GarageAuto }) {
           <ChevronRight size={20} aria-hidden="true" />
         </div>
         {item.nickname && <p>{title(item)}</p>}
-        <p className={styles.vin}>VIN: {item.vin}</p>
+        <p className={styles.vin}>{item.licensePlate} · VIN: {item.vin}</p>
         <AutoSpecs item={item} />
         <dl className={styles.readings}>
           <div><Gauge size={17} aria-hidden="true" /><dt>Пробег</dt><dd>{mileage(item)}</dd></div>
@@ -152,9 +154,11 @@ type AutoScreenProps = {
   /** Whole kopecks as a decimal integer string. */
   monthlyExpenses: string | null;
   averageFuelConsumption: number | null;
+  gamification: GamificationSummaryDto;
 };
 
-export function AutoScreen({ item, today, monthlyExpenses, averageFuelConsumption }: AutoScreenProps) {
+export function AutoScreen({ item, today, monthlyExpenses, averageFuelConsumption, gamification }: AutoScreenProps) {
+  const { level, unlockedCount, totalCount, nextUp } = gamification;
   return <>
     <ScreenHeader title={item.nickname || title(item)} backHref="/garage?list=1" action={
       <Link className={styles.settingsAction} href={settingsLink(item)} aria-label="Настройки автомобиля">
@@ -174,28 +178,57 @@ export function AutoScreen({ item, today, monthlyExpenses, averageFuelConsumptio
         <AutoMetric label="Расходы за месяц"
           value={monthlyExpenses === null ? '—' : formatRubles(BigInt(monthlyExpenses))} icon={Coins} tone="orange" />
       </section>
-      <Link className={`${styles.panel} ${styles.achievementsLink}`}
+      <Link className={`${styles.panel} ${styles.achievementsCard}`}
         href={autoUrl(item.id, item.ownershipId, '/achievements')}>
-        <span className={styles.achievements}><Trophy size={21} aria-hidden="true" />Мои достижения</span>
-        <ChevronRight size={19} aria-hidden="true" />
+        <div className={styles.achievementsTop}>
+          <span className={styles.achievements}>
+            <Trophy size={21} aria-hidden="true" />
+            <span>Мои достижения</span>
+          </span>
+          <span className={styles.levelPill}>
+            {level.level} LVL · {level.title}
+          </span>
+          <ChevronRight size={19} aria-hidden="true" />
+        </div>
+        <div className={styles.xpRow}>
+          <div className={styles.xpMeta}>
+            <span>{number.format(level.totalXp)} XP · получено {unlockedCount} из {totalCount}</span>
+            <span>{number.format(level.progressXp)} / {number.format(level.requiredForNext)} XP</span>
+          </div>
+          <div className={styles.xpTrack} aria-hidden="true">
+            <div className={styles.xpFill} style={{ width: `${level.progressPercent}%` }} />
+          </div>
+        </div>
+        {nextUp && (
+          <p className={styles.nextAchievement}>
+            Ближайшее: <strong>{nextUp.title}</strong> ({number.format(nextUp.currentValue)}/{number.format(nextUp.targetValue)} {nextUp.unitLabel})
+          </p>
+        )}
       </Link>
     </div>
   </>;
 }
 
-export function AchievementsScreen({ item }: { item: OwnedAuto }) {
+type AchievementsScreenProps = {
+  item: OwnedAuto;
+  collection: GamificationCollectionDto;
+  initialTab?: AchievementScope;
+};
+
+export function AchievementsScreen({ item, collection, initialTab }: AchievementsScreenProps) {
   return <>
     <ScreenHeader title="Достижения" backHref={ownershipLink(item)} />
-    <section className={styles.empty}>
-      <Trophy size={36} aria-hidden="true" />
-      <h2>Пока нет достижений</h2>
-    </section>
+    <GamificationCollection
+      collection={collection}
+      autoLabel={item.nickname || title(item)}
+      initialTab={initialTab}
+    />
   </>;
 }
 
 export function ArchivedAutoDetails({ item }: { item: OwnedAuto }) {
   const specs = [
-    ['Марка и модель', title(item)], ['VIN', item.vin], ['Поколение', item.generation], ['Год выпуска', item.productionYear],
+    ['Марка и модель', title(item)], ['Гос. номер', item.licensePlate], ['VIN', item.vin], ['Поколение', item.generation], ['Год выпуска', item.productionYear],
     ['Код двигателя', item.engineCode], ['Объём двигателя', item.engineVolume ? item.engineVolume + ' л' : null],
     ['Мощность', item.horsepower ? item.horsepower + ' л. с.' : null], ['Топливо', fuelLabel(item.fuelType)],
     ['Коробка передач', item.transmission], ['Привод', item.driveType], ['Кузов', item.bodyType], ['Цвет', item.color],

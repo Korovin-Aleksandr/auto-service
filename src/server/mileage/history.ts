@@ -5,6 +5,7 @@ import { and, eq, gte, lte, sql } from 'drizzle-orm';
 import type { CreateMileage, EditMileage, MileageReading } from '@/entities/mileage';
 import { getDb, type Transaction } from '@/server/db';
 import { mileageRecord } from '@/server/db/schema';
+import { evaluateGamification } from '@/server/gamification';
 import { inaccessible } from '@/server/garage/access';
 import {
   assertHistoryDate, clampRangeToOwnership, lockHistoryPeriod, staleRecord,
@@ -97,7 +98,7 @@ export async function addMileage(scope: MileageScope, data: CreateMileage) {
     assertHistoryDate(data.recordedAt, 'recordedAt', period.startedAt);
     const match = manualReading(scope, data.requestId);
     const [existing] = await tx.select({ id: mileageRecord.id }).from(mileageRecord).where(match);
-    if (existing) return existing;
+    if (existing) return { ...existing, unlockedAchievements: [] };
 
     const { requestId: id, confirmMileage, ...values } = data;
     const reading = { ...values, id, createdAt: new Date(), source: 'manual' as const };
@@ -106,7 +107,8 @@ export async function addMileage(scope: MileageScope, data: CreateMileage) {
       ...reading, autoId: scope.autoId, ownershipId: scope.ownershipId, authorId: scope.userId,
     }).onConflictDoNothing({ target: mileageRecord.id }).returning({ id: mileageRecord.id });
     if (!created) throw staleRecord();
-    return created;
+    const unlockedAchievements = await evaluateGamification(tx, { userId: scope.userId, autoId: scope.autoId });
+    return { ...created, unlockedAchievements };
   });
 }
 
@@ -116,7 +118,7 @@ function manualReading(scope: MileageScope, id: string) {
 
 export async function editMileage(scope: MileageScope, id: string, data: EditMileage) {
   assertHistoryDate(data.recordedAt, 'recordedAt');
-  await getDb().transaction(async (tx) => {
+  return getDb().transaction(async (tx) => {
     const period = await lockHistoryPeriod(tx, scope);
     assertHistoryDate(data.recordedAt, 'recordedAt', period.startedAt);
     const match = manualReading(scope, id);
@@ -128,6 +130,8 @@ export async function editMileage(scope: MileageScope, id: string, data: EditMil
       await assertMileageSequence(tx, scope, { ...values, id, createdAt: existing.createdAt }, confirmMileage);
     }
     await tx.update(mileageRecord).set({ ...values, version: version + 1 }).where(match);
+    const unlockedAchievements = await evaluateGamification(tx, { userId: scope.userId, autoId: scope.autoId });
+    return { unlockedAchievements };
   });
 }
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CarFront, Gauge, Hash, Plus, Wallet } from 'lucide-react';
+import { CarFront, Fuel, Gauge, Hash, Plus, RectangleHorizontal, Wallet } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition, type ChangeEvent, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { Controller, useForm, useWatch, type FieldErrors } from 'react-hook-form';
@@ -22,7 +22,7 @@ import { Field, Submit } from '@/shared/ui/form-field';
 import styles from './auto-forms.module.css';
 
 const blank: AutoInput = {
-  vin: '', brandId: '', modelId: '', generation: '', productionYear: '', engineCode: '', engineVolume: '',
+  vin: '', licensePlate: '', brandId: '', modelId: '', generation: '', productionYear: '', engineCode: '', engineVolume: '',
   horsepower: '', fuelType: '', transmission: '', driveType: '', bodyType: '', color: '', nickname: '',
   description: '', startedAt: '', purchaseMileage: '', purchasePrice: '',
 };
@@ -61,6 +61,7 @@ export function AutoForms({
   const defaultValues: AutoInput = item ? {
     ...blank,
     vin: item.vin,
+    licensePlate: item.licensePlate,
     brandId: item.brandId,
     modelId: item.modelId,
     nickname: item.nickname ?? '',
@@ -150,7 +151,7 @@ export function AutoForms({
   }
 
   function handleInvalid(invalid: FieldErrors<AutoInput>) {
-    if (invalid.fuelType || detailFields.some(([key]) => invalid[key])) setShowCharacteristics(true);
+    if (detailFields.some(([key]) => invalid[key])) setShowCharacteristics(true);
   }
 
   function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
@@ -173,9 +174,14 @@ export function AutoForms({
           {extraSection}
           <section className={styles.panel}>
             <h2>Автомобиль</h2>
-            {item ? <p className={styles.muted}>VIN {item.vin}</p> : field('vin', 'VIN', {
-              maxLength: 17, autoCapitalize: 'characters', spellCheck: false, required: true,
-            }, <Hash size={18} />)}
+            <div className={styles.grid}>
+              {item ? <p className={styles.muted}>VIN {item.vin}</p> : field('vin', 'VIN', {
+                maxLength: 17, autoCapitalize: 'characters', spellCheck: false, required: true,
+              }, <Hash size={18} />)}
+              {field('licensePlate', 'Гос. номер', {
+                maxLength: 9, autoCapitalize: 'characters', spellCheck: false, placeholder: 'A123BC77', required: true,
+              }, <RectangleHorizontal size={18} />)}
+            </div>
             {item && <input type="hidden" {...register('vin')} />}
             <div className={styles.grid}>
               <Field label="Марка" error={errors.brandId?.message} icon={<CarFront size={18} />}>
@@ -190,20 +196,20 @@ export function AutoForms({
                   {visibleModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
                 </select>} />}
               </Field>
+              <Field label="Топливо" error={errors.fuelType?.message} icon={<Fuel size={18} />}>
+                {(props) => <select {...props} {...register('fuelType')} required>
+                  <option value="">Выберите топливо</option>
+                  {autoFuelTypeIds.map((id) => <option key={id} value={id}>{autoFuelTypeNames[id]}</option>)}
+                </select>}
+              </Field>
             </div>
             <details
               open={showCharacteristics}
               onToggle={(event) => setShowCharacteristics(event.currentTarget.open)}
               className={styles.details}
             >
-              <summary>Характеристики</summary>
+              <summary>Дополнительные характеристики</summary>
               <div className={styles.grid}>
-                <Field label="Топливо" error={errors.fuelType?.message}>
-                  {(props) => <select {...props} {...register('fuelType')} required>
-                    <option value="">Выберите топливо</option>
-                    {autoFuelTypeIds.map((id) => <option key={id} value={id}>{autoFuelTypeNames[id]}</option>)}
-                  </select>}
-                </Field>
                 {detailFields.map(([name, label, inputMode]) => field(name, label, { inputMode }))}
               </div>
             </details>
