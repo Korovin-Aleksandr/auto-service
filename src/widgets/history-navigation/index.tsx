@@ -12,6 +12,8 @@ type HistoryAutoProps = {
   href: (autoId: string, ownershipId: string) => string;
 };
 
+export { AutoSwitcher } from './auto-switcher';
+
 export function HistoryAuto({ auto, periods, href }: HistoryAutoProps) {
   return <div className={styles.context}>
     <strong>{auto.nickname || auto.brand + ' ' + auto.model}</strong>

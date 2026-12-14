@@ -43,7 +43,11 @@ function usePrivateLocation(activeAutos: ActiveAutoTarget[]) {
 
 export function PrivateHeader({ activeAutos }: { activeAutos: ActiveAutoTarget[] }) {
   const { pathname, search, query, autoHref, autoId, ownershipId, isJournal, isMileage, isExpenses, isFuel, isStatistics, screen, creating, editing, record } = usePrivateLocation(activeAutos);
-  if (autoHref && (autoHref === pathname || (isJournal && !record) || isStatistics || screen === 'achievements')) {
+  if (
+    pathname === '/profile'
+    || pathname === '/profile/settings'
+    || (autoHref && (autoHref === pathname || (isJournal && !record) || isStatistics || screen === 'achievements'))
+  ) {
     return null;
   }
   const returnTo = localHref(search.get('returnTo'));
@@ -73,11 +77,11 @@ export function PrivateHeader({ activeAutos }: { activeAutos: ActiveAutoTarget[]
     const back = editing && fuelDetails ? `${pathname}?${detailsQuery}` : returnTo ?? fallback;
     return <ScreenHeader title={title} backHref={back} wide={!creating && !editing} />;
   }
-  const title = pathname === '/profile/settings' ? 'Настройки аккаунта'
-    : pathname.startsWith('/profile') ? 'Мой профиль'
-    : pathname.startsWith('/garage') ? 'Мой гараж' : 'Личный кабинет';
+  const title = pathname.startsWith('/garage') ? 'Мой гараж'
+    : pathname === '/admin' ? 'Справочник автомобилей' : 'Личный кабинет';
   const hasPageTitle = pathname.startsWith('/garage/') || pathname === '/admin';
-  return <ScreenHeader title={title} titleAs={hasPageTitle ? 'p' : 'h1'} mark={pathname !== '/garage'} wide />;
+  const backHref = pathname === '/garage/new' ? '/garage?list=1' : undefined;
+  return <ScreenHeader title={title} titleAs={hasPageTitle ? 'p' : 'h1'} backHref={backHref} mark={!backHref && pathname !== '/garage'} wide />;
 }
 
 export function PrivateTabs({ activeAutos }: { activeAutos: ActiveAutoTarget[] }) {

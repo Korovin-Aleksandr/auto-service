@@ -5,7 +5,6 @@ export type AutoUniqueAchievementCode =
   | 'first_event'
   | 'first_fuel'
   | 'first_manual_expense'
-  | 'first_manual_mileage'
   | 'all_four_sources'
   | 'auto_in_details'
   | 'first_maintenance'
@@ -134,22 +133,13 @@ export const autoUniqueAchievements: readonly UniqueAchievementDef<AutoUniqueAch
     unitLabel: 'расход',
   },
   {
-    code: 'first_manual_mileage',
-    title: 'Точка отсчёта',
-    description: 'Первое самостоятельное показание одометра.',
-    xp: 25,
-    rarity: 'common',
-    target: 1,
-    unitLabel: 'показание',
-  },
-  {
     code: 'all_four_sources',
     title: 'Всё под контролем',
-    description: 'Использованы все четыре типа самостоятельных записей.',
+    description: 'Использованы все три типа записей: событие, заправка и ручной расход.',
     xp: 75,
     rarity: 'uncommon',
-    target: 4,
-    unitLabel: 'типов',
+    target: 3,
+    unitLabel: 'типа',
   },
   {
     code: 'auto_in_details',
@@ -276,7 +266,7 @@ export const autoTieredAchievements: readonly TieredAchievementDef<AutoTieredAch
   {
     code: 'odometer_control',
     title: 'Одометр под контролем',
-    description: 'Обновляйте пробег в разные календарные месяцы — учитываются как ручные показания, так и пробег из событий и заправок.',
+    description: 'Фиксируйте пробег в записях журнала и заправках в разные календарные месяцы.',
     unitLabel: 'мес.',
     tiers: [
       { tier: 'bronze', target: 3, xp: 25 },
@@ -327,7 +317,7 @@ export const autoTieredAchievements: readonly TieredAchievementDef<AutoTieredAch
   {
     code: 'active_auto',
     title: 'Активный автомобиль',
-    description: 'Вносите любые самостоятельные записи (события, заправки, расходы, пробег) в разные календарные дни.',
+    description: 'Вносите записи (события, заправки, расходы) в разные календарные дни.',
     unitLabel: 'дн.',
     tiers: [
       { tier: 'bronze', target: 10, xp: 50 },
@@ -391,11 +381,11 @@ export const userUniqueAchievements: readonly UniqueAchievementDef<UserUniqueAch
   {
     code: 'user_all_four_sources',
     title: 'Основательный подход',
-    description: 'Использованы все четыре типа самостоятельных записей.',
+    description: 'Использованы все три типа записей: событие, заправка и ручной расход.',
     xp: 75,
     rarity: 'uncommon',
-    target: 4,
-    unitLabel: 'типов',
+    target: 3,
+    unitLabel: 'типа',
   },
   {
     code: 'user_two_autos',

@@ -22,74 +22,133 @@ export async function listJournal(scope: MileageScope, dates: OwnershipDateBound
   const effectiveRange = clampRangeToOwnership({ from, to }, dates);
   if (!effectiveRange) return { entries: [], hasNext: false };
 
+  const hasMileageFilter = minMileage !== undefined || maxMileage !== undefined;
+  const includeEvents = !category || (category !== 'fuel' && category !== 'expenses');
+  const includeFuel = !category || category === 'fuel';
+  const includeExpenses = (!category || category === 'expenses') && !hasMileageFilter;
+  const eventCategoryFilter = category && category !== 'fuel' && category !== 'expenses' ? category : undefined;
+
+  if (!includeEvents && !includeFuel && !includeExpenses) {
+    return { entries: [], hasNext: false };
+  }
+
   const db = getDb();
-  const events = db.select({
+  const pattern = q ? '%' + q.replace(/[\\%_]/g, '\\$&') + '%' : undefined;
+  const offset = (page - 1) * pageSize;
+  const mapAmount = (value: string | number | null) => value === null ? null : Number(value);
+
+  const buildEventsQuery = () => db.select({
     id: autoEvent.id,
     kind: sql<JournalEntry['kind']>`'event'::text`.as('kind'),
     categoryId: sql<EventCategoryId | null>`${autoEvent.categoryId}`.as('category_id'),
     title: autoEvent.title,
-    details: sql<string>`concat_ws(' ', ${autoEvent.description}, ${autoEvent.serviceCenterName})`.as('details'),
     date: sql<string>`to_char(${autoEvent.eventDate}, 'YYYY-MM-DD')`.as('entry_date'),
     mileage: sql<number | null>`${autoEvent.mileage}`.as('mileage'),
-    amount: sql<number | null>`${expense.amount}`.mapWith((value: string | null) => value === null ? null : Number(value)).as('amount'),
+    amount: sql<number | null>`${expense.amount}`.mapWith(mapAmount).as('amount'),
     time: sql`${autoEvent.createdAt}`.as('entry_time'),
   }).from(autoEvent).leftJoin(expense, eq(expense.eventId, autoEvent.id)).where(and(
     scopedEvents(scope),
+    eventCategoryFilter === 'more' ? notInArray(autoEvent.categoryId, [...mainEventCategories])
+      : eventCategoryFilter ? eq(autoEvent.categoryId, eventCategoryFilter) : undefined,
     gte(autoEvent.eventDate, effectiveRange.from),
     effectiveRange.to ? lte(autoEvent.eventDate, effectiveRange.to) : undefined,
+    minMileage === undefined ? undefined : gte(autoEvent.mileage, minMileage),
+    maxMileage === undefined ? undefined : lte(autoEvent.mileage, maxMileage),
+    pattern
+      ? or(
+        ilike(autoEvent.title, pattern),
+        ilike(sql`concat_ws(' ', ${autoEvent.description}, ${autoEvent.serviceCenterName})`, pattern),
+      )
+      : undefined,
   ));
 
-  const refuelings = db.select({
+  const fuelTitle = sql<string>`case ${fuelRecord.fuelType} ${fuelNames} else 'Заправка' end`;
+  const buildFuelQuery = () => db.select({
     id: fuelRecord.id,
-    kind: sql<JournalEntry['kind']>`'fuel'::text`,
-    categoryId: sql<EventCategoryId | null>`null::text`,
-    title: sql<string>`case ${fuelRecord.fuelType} ${fuelNames} else 'Заправка' end`,
-    details: sql<string>`concat_ws(' ', ${fuelRecord.description}, ${fuelRecord.gasStation})`,
-    date: sql<string>`to_char(${fuelRecord.refueledAt} at time zone 'Europe/Moscow', 'YYYY-MM-DD')`,
-    mileage: sql<number | null>`${fuelRecord.odometer}`,
-    amount: sql<number | null>`${expense.amount}`,
-    time: sql`${fuelRecord.refueledAt}`,
-  }).from(fuelRecord).innerJoin(expense, eq(expense.id, fuelRecord.expenseId))
-    .where(fuelRange(scope, effectiveRange));
+    kind: sql<JournalEntry['kind']>`'fuel'::text`.as('kind'),
+    categoryId: sql<EventCategoryId | null>`null::text`.as('category_id'),
+    title: fuelTitle.as('title'),
+    date: sql<string>`to_char(${fuelRecord.refueledAt} at time zone 'Europe/Moscow', 'YYYY-MM-DD')`.as('entry_date'),
+    mileage: sql<number | null>`${fuelRecord.odometer}`.as('mileage'),
+    amount: sql<number | null>`${expense.amount}`.mapWith(mapAmount).as('amount'),
+    time: sql`${fuelRecord.refueledAt}`.as('entry_time'),
+  }).from(fuelRecord).innerJoin(expense, eq(expense.id, fuelRecord.expenseId)).where(and(
+    fuelRange(scope, effectiveRange),
+    minMileage === undefined ? undefined : gte(fuelRecord.odometer, minMileage),
+    maxMileage === undefined ? undefined : lte(fuelRecord.odometer, maxMileage),
+    pattern
+      ? or(
+        ilike(fuelTitle, pattern),
+        ilike(sql`concat_ws(' ', ${fuelRecord.description}, ${fuelRecord.gasStation})`, pattern),
+      )
+      : undefined,
+  ));
 
-  const expenses = db.select({
+  const buildExpensesQuery = () => db.select({
     id: expense.id,
-    kind: sql<JournalEntry['kind']>`'expense'::text`,
-    categoryId: sql<EventCategoryId | null>`null::text`,
+    kind: sql<JournalEntry['kind']>`'expense'::text`.as('kind'),
+    categoryId: sql<EventCategoryId | null>`null::text`.as('category_id'),
     title: expense.title,
-    details: sql<string>`coalesce(${expense.description}, '')`,
-    date: sql<string>`to_char(${expense.expenseDate}, 'YYYY-MM-DD')`,
-    mileage: sql<number | null>`null::integer`,
-    amount: sql<number | null>`${expense.amount}`,
-    time: sql`${expense.createdAt}`,
+    date: sql<string>`to_char(${expense.expenseDate}, 'YYYY-MM-DD')`.as('entry_date'),
+    mileage: sql<number | null>`null::integer`.as('mileage'),
+    amount: sql<number | null>`${expense.amount}`.mapWith(mapAmount).as('amount'),
+    time: sql`${expense.createdAt}`.as('entry_time'),
   }).from(expense).where(and(
     scopedExpenses(scope),
     eq(expense.source, 'manual'),
     isNull(expense.eventId),
     gte(expense.expenseDate, effectiveRange.from),
     effectiveRange.to ? lte(expense.expenseDate, effectiveRange.to) : undefined,
+    pattern
+      ? or(ilike(expense.title, pattern), ilike(sql`coalesce(${expense.description}, '')`, pattern))
+      : undefined,
   ));
 
-  const entries = unionAll(events, refuelings, expenses).as('journal_entries');
-  const categoryMatch = category === 'more' ? notInArray(entries.categoryId, [...mainEventCategories])
-    : category === 'fuel' ? eq(entries.kind, 'fuel')
-    : category === 'expenses' ? eq(entries.kind, 'expense')
-    : category ? eq(entries.categoryId, category) : undefined;
-  const pattern = q ? '%' + q.replace(/[\\%_]/g, '\\$&') + '%' : undefined;
+  type JournalRow = {
+    id: string;
+    kind: JournalEntry['kind'];
+    categoryId: EventCategoryId | null;
+    title: string;
+    date: string;
+    mileage: number | null;
+    amount: number | null;
+  };
 
-  const rows = await db.select({
-    id: entries.id, kind: entries.kind, categoryId: entries.categoryId, title: entries.title,
-    date: entries.date, mileage: entries.mileage, amount: entries.amount,
-  }).from(entries).where(and(
-    categoryMatch,
-    minMileage === undefined ? undefined : gte(entries.mileage, minMileage),
-    maxMileage === undefined ? undefined : lte(entries.mileage, maxMileage),
-    pattern ? or(ilike(entries.title, pattern), ilike(entries.details, pattern)) : undefined,
-  )).orderBy(desc(entries.date), desc(entries.time), desc(entries.kind), desc(entries.id))
-    .limit(pageSize + 1).offset((page - 1) * pageSize);
+  let rows: JournalRow[];
+  if (includeEvents && !includeFuel && !includeExpenses) {
+    rows = await buildEventsQuery()
+      .orderBy(desc(autoEvent.eventDate), desc(autoEvent.createdAt), desc(autoEvent.id))
+      .limit(pageSize + 1)
+      .offset(offset);
+  } else if (includeFuel && !includeEvents && !includeExpenses) {
+    rows = await buildFuelQuery()
+      .orderBy(desc(fuelRecord.refueledAt), desc(fuelRecord.id))
+      .limit(pageSize + 1)
+      .offset(offset);
+  } else if (includeExpenses && !includeEvents && !includeFuel) {
+    rows = await buildExpensesQuery()
+      .orderBy(desc(expense.expenseDate), desc(expense.createdAt), desc(expense.id))
+      .limit(pageSize + 1)
+      .offset(offset);
+  } else {
+    const entries = (
+      includeExpenses
+        ? unionAll(buildEventsQuery(), buildFuelQuery(), buildExpensesQuery())
+        : unionAll(buildEventsQuery(), buildFuelQuery())
+    ).as('journal_entries');
 
-  const items: JournalEntry[] = rows.slice(0, pageSize).map((row) => ({
-    ...row, historical: row.kind === 'event' && row.date < dates.startedAt,
+    rows = await db.select({
+      id: entries.id, kind: entries.kind, categoryId: entries.categoryId, title: entries.title,
+      date: entries.date, mileage: entries.mileage, amount: entries.amount,
+    }).from(entries)
+      .orderBy(desc(entries.date), desc(entries.time), desc(entries.kind), desc(entries.id))
+      .limit(pageSize + 1)
+      .offset(offset);
+  }
+
+  const items: JournalEntry[] = rows.slice(0, pageSize).map(({ id, kind, categoryId, title, date, mileage, amount }) => ({
+    id, kind, categoryId, title, date, mileage, amount,
+    historical: kind === 'event' && date < dates.startedAt,
   }));
   return { entries: items, hasNext: rows.length > pageSize };
 }

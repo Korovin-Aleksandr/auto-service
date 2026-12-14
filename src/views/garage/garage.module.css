@@ -1,22 +1,43 @@
 .page,
-.archive,
+.sectionBlock,
 .panel {
   display: grid;
   min-width: 0;
-  gap: 1rem;
+  gap: 14px;
+}
+
+.sectionBlock {
+  gap: 10px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 2px;
+}
+
+.sectionHead h2 {
+  color: var(--muted-soft);
+  font-size: 0.74rem;
+  font-weight: 760;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 
 .page > h1,
 .editorHeading h1,
 .panel h1 {
-  font-size: clamp(1.55rem, 3vw, 2rem);
+  font-size: clamp(1.35rem, 4vw, 1.7rem);
+  font-weight: 820;
   line-height: 1.18;
+  letter-spacing: -0.025em;
 }
 
 .panel h2,
-.archive h2,
 .empty h2 {
-  font-size: 1.15rem;
+  font-size: 0.98rem;
+  font-weight: 800;
 }
 
 .heading {
@@ -31,7 +52,9 @@
 .panel,
 .empty,
 .card,
-.metric {
+.metric,
+.passportCard {
+  border: 1px solid var(--divider);
   border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: var(--shadow-card);
@@ -39,13 +62,13 @@
 
 .panel,
 .empty {
-  padding: 1rem;
+  padding: 15px;
 }
 
 .empty {
   justify-items: center;
   text-align: center;
-  padding: 2rem 1rem;
+  padding: 28px 16px;
 }
 
 .empty svg {
@@ -56,11 +79,12 @@
 .muted,
 .empty p {
   color: var(--muted);
+  font-size: 0.85rem;
 }
 
 .cards {
   display: grid;
-  gap: 0.85rem;
+  gap: 12px;
   min-width: 0;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));
 }
@@ -77,8 +101,8 @@
 }
 
 .card:has(.cardLink:focus-visible) {
-  outline: 3px solid var(--primary);
-  outline-offset: 3px;
+  outline: 2.5px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .cardLink:hover .cardTitle {
@@ -88,13 +112,13 @@
 .cover {
   display: grid;
   position: relative;
-  min-height: clamp(8.5rem, 32vw, 12rem);
+  min-height: clamp(8.5rem, 32vw, 11.5rem);
   align-items: end;
   isolation: isolate;
   overflow: hidden;
-  padding: 1rem;
-  color: var(--on-header);
-  background: var(--header);
+  padding: 14px;
+  color: #f8fafc;
+  background: var(--hero-bg);
 }
 
 .coverImage {
@@ -108,91 +132,130 @@
 }
 
 .card[data-archived] .coverImage {
-  filter: saturate(0.55);
+  filter: saturate(0.5);
 }
 
 .cover[data-detailed] {
-  min-height: clamp(13rem, 58vw, 21rem);
-  padding-top: 6rem;
+  min-height: clamp(11.5rem, 48vw, 17.5rem);
+  padding-top: 56px;
 }
 
 .cover[data-detailed]::before {
   position: absolute;
-  inset: 30% 0 0;
+  inset: 22% 0 0;
   z-index: -1;
-  background: linear-gradient(transparent, var(--header-deep) 87%);
+  background: linear-gradient(transparent, rgb(15 23 42 / 90%) 86%);
   content: '';
+}
+
+.coverBadges {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.activeBadge,
+.archiveBadge,
+.plateBadge {
+  width: fit-content;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  font-weight: 760;
+  backdrop-filter: blur(8px);
+}
+
+.activeBadge {
+  border: 1px solid rgb(110 231 183 / 35%);
+  background: rgb(16 185 129 / 28%);
+  color: #ecfdf5;
+}
+
+.archiveBadge {
+  border: 1px solid rgb(226 232 240 / 28%);
+  background: rgb(15 23 42 / 58%);
+  color: #e2e8f0;
+}
+
+.plateBadge {
+  border: 1px solid rgb(255 255 255 / 20%);
+  background: rgb(15 23 42 / 58%);
+  color: #fff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 .settingsAction {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-control);
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--divider);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-card);
+  transition: transform 0.14s ease, background-color 0.14s ease;
 }
 
 .settingsAction:hover {
-  background: rgb(255 255 255 / 12%);
+  background: var(--surface-subtle);
+}
+
+.settingsAction:active {
+  transform: scale(0.95);
 }
 
 .coverAction {
   position: absolute;
-  top: 0.75rem;
-  right: 0.75rem;
+  top: 10px;
+  right: 10px;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-control);
-  background: rgb(20 29 41 / 65%);
-  color: var(--on-header);
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 999px;
+  background: rgb(15 23 42 / 55%);
+  color: #fff;
+  backdrop-filter: blur(8px);
 }
 
 .coverAction:hover {
-  background: var(--header-deep);
-}
-
-.coverAction:focus-visible {
-  outline-color: var(--on-header);
+  background: rgb(15 23 42 / 82%);
 }
 
 .coverTitle {
+  display: grid;
+  gap: 8px;
   overflow-wrap: anywhere;
 }
 
-.coverTitle h2 {
-  font-size: clamp(1.55rem, 5vw, 2.4rem);
-  line-height: 1.15;
-  margin-bottom: 0.35rem;
+.coverMain h2 {
+  font-size: clamp(1.35rem, 5vw, 1.85rem);
+  font-weight: 850;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
 }
 
-.activeBadge,
-.archiveBadge {
-  position: absolute;
-  top: 1rem;
-  left: 1rem;
-  width: fit-content;
-  border-radius: 999px;
-  padding: 0.2rem 0.65rem;
-  font-size: 0.8rem;
-  font-weight: 650;
+.coverSubtitle {
+  color: rgb(226 232 240 / 85%);
+  font-size: 0.85rem;
 }
 
-.activeBadge {
-  background: var(--positive-surface);
-  color: var(--positive-ink);
-}
-
-.archiveBadge {
-  background: #e2e8f3;
-  color: #384659;
+.vinRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
 .cardBody {
-  padding: 0.9rem 1rem 1rem;
+  padding: 13px 14px 14px;
   display: grid;
-  gap: 0.35rem;
+  gap: 5px;
   overflow-wrap: anywhere;
 }
 
@@ -200,102 +263,109 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  overflow-wrap: anywhere;
+  gap: 8px;
 }
 
-.cardTitle svg,
-.primary svg,
-.back svg {
-  flex-shrink: 0;
+.cardTitle h3 {
+  font-size: 1.05rem;
+  font-weight: 800;
 }
 
 .vin {
-  font-size: 0.86rem;
+  color: var(--muted-soft);
+  font-size: 0.78rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-variant-numeric: tabular-nums;
 }
 
-.metric,
-.achievements {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
+.cover .vin {
+  color: rgb(226 232 240 / 82%);
 }
 
 .specLine {
-  font-size: 0.85rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.cover .specLine {
+  color: rgb(226 232 240 / 82%);
+  margin-top: 2px;
 }
 
 .readings {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
-  padding-top: 0.6rem;
-  margin-top: 0.25rem;
-  border-top: 1px solid var(--divider);
+  gap: 6px;
+  margin-top: 6px;
 }
 
 .readings > div {
   display: grid;
-  align-content: start;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 4px;
-  font-size: clamp(0.69rem, 2.9vw, 0.83rem);
-}
-
-.readings svg {
-  grid-row: span 2;
-  align-self: center;
-  color: var(--muted);
+  justify-items: center;
+  gap: 1px;
+  padding: 7px 4px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  text-align: center;
 }
 
 .readings dd {
-  grid-column: 2;
   grid-row: 1;
-  font-weight: 720;
+  font-size: clamp(0.75rem, 3.1vw, 0.86rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
-.readings dt,
-.metric small {
-  color: var(--muted);
-}
-
-.metric > div {
-  display: grid;
+.readings dt {
+  color: var(--muted-soft);
+  font-size: 0.68rem;
 }
 
 .metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   min-width: 0;
-  gap: clamp(0.35rem, 2vw, 0.65rem);
+  gap: 10px;
 }
 
 .metric {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
-  min-height: 60px;
-  padding: clamp(0.4rem, 2vw, 0.7rem);
-  gap: clamp(0.3rem, 1.8vw, 0.65rem);
-  line-height: 1.25;
-  overflow-wrap: anywhere;
+  min-height: 64px;
+  padding: 12px;
+  border-radius: 16px;
+  line-height: 1.2;
+}
+
+.metric > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
 }
 
 .metric strong {
-  font-size: clamp(0.84rem, 3.65vw, 1rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(0.86rem, 3.6vw, 0.98rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .metric small {
-  margin-top: 0.15rem;
-  font-size: clamp(0.7rem, 3vw, 0.84rem);
+  color: var(--muted-soft);
+  font-size: 0.72rem;
 }
 
 .metricIcon {
   display: grid;
   place-items: center;
   flex: none;
-  width: clamp(28px, 9.2vw, 38px);
-  height: clamp(28px, 9.2vw, 38px);
-  border-radius: var(--radius-control);
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
   background: var(--primary-soft);
   color: var(--primary-ink);
 }
@@ -310,73 +380,443 @@
   color: var(--amber-ink);
 }
 
-.achievementsCard {
-  gap: 0.7rem;
+.metricIcon[data-tone='indigo'] {
+  background: var(--indigo-soft);
+  color: var(--indigo-ink);
 }
 
-.achievementsCard:hover .achievements {
-  color: var(--primary-ink);
-}
-
-.achievementsTop {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 0.5rem;
-  font-weight: 700;
-}
-
-.achievements svg {
-  color: var(--amber-ink);
-  flex-shrink: 0;
-}
-
-.levelPill {
-  padding: 0.2rem 0.55rem;
-  border-radius: 999px;
-  background: var(--primary-soft);
-  color: var(--primary-ink);
-  font-size: 0.78rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.xpRow {
-  display: grid;
-  gap: 0.35rem;
-}
-
-.xpMeta {
+.overview {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  font-size: 0.8rem;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.xpTrack {
-  height: 7px;
-  border-radius: 999px;
-  background: var(--divider);
+  flex-direction: column;
+  gap: clamp(8px, 1.3dvh, 14px);
+  min-height: 0;
+  height: 100%;
   overflow: hidden;
 }
 
-.xpFill {
-  height: 100%;
+.overview .card {
+  flex: 0 0 auto;
+}
+
+.overview .cover[data-detailed] {
+  min-height: 0;
+  height: clamp(114px, 21dvh, 215px);
+  padding: clamp(10px, 1.7dvh, 16px);
+  padding-top: 40px;
+}
+
+.overview .coverMain h2 {
+  font-size: clamp(1.18rem, 4.4vw, 1.65rem);
+}
+
+.overview .metrics {
+  flex: 0 0 auto;
+  gap: clamp(6px, 1.1dvh, 10px);
+}
+
+.overview .metric {
+  min-height: clamp(48px, 7dvh, 64px);
+  padding: clamp(7px, 1.2dvh, 12px);
+  gap: clamp(7px, 1.5vw, 10px);
+}
+
+.overview .metricIcon {
+  width: clamp(32px, 4.4dvh, 38px);
+  height: clamp(32px, 4.4dvh, 38px);
+}
+
+/* Redesigned Adaptive Gamification Passport Card (No vertical scroll, progressive reveal) */
+.passportCard {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  container-type: size;
+  container-name: passport;
+  transition: transform 0.12s ease, border-color 0.14s ease;
+}
+
+.passportCard:hover {
+  border-color: var(--primary);
+}
+
+.passportCard:active {
+  transform: scale(0.99);
+}
+
+.passportHero {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--hero-bg);
+  color: var(--hero-ink);
+}
+
+.passportTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.passportKicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #bfdbfe;
+  font-size: 0.76rem;
+  font-weight: 720;
+}
+
+.passportOpen {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: var(--primary);
+  background: rgb(255 255 255 / 14%);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 740;
 }
 
-.nextAchievement {
-  font-size: 0.82rem;
-  color: var(--muted);
+.passportBody {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
-.nextAchievement strong {
-  color: var(--ink);
-  font-weight: 650;
+.passportShield {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border: 2px solid rgb(147 197 253 / 45%);
+  border-radius: 16px;
+  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  color: #fff;
+  box-shadow: 0 8px 20px rgb(37 99 235 / 35%);
+  font-variant-numeric: tabular-nums;
+}
+
+.passportShield strong {
+  font-size: 1.28rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.passportShield span {
+  margin-top: 2px;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #dbeafe;
+}
+
+.passportInfo {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.passportInfo strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+  font-weight: 820;
+  line-height: 1.2;
+}
+
+.passportInfo small {
+  color: rgb(226 232 240 / 84%);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.passportTrack {
+  height: 7px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 16%);
+  overflow: hidden;
+}
+
+.passportFill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #60a5fa, #67e8f9, #6ee7b7);
+}
+
+.passportRemaining {
+  color: #bfdbfe;
+  font-size: 0.72rem;
+  font-weight: 660;
+  font-variant-numeric: tabular-nums;
+}
+
+.passportRoadmap {
+  display: none;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(255 255 255 / 12%);
+  text-align: center;
+}
+
+.roadmapStep {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.roadmapNode {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 12%);
+  color: #cbd5e1;
+  font-size: 0.64rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.roadmapStep[data-status='done'] .roadmapNode {
+  background: #10b981;
+  color: #fff;
+}
+
+.roadmapStep[data-status='current'] .roadmapNode {
+  background: #3b82f6;
+  color: #fff;
+  box-shadow: 0 0 0 2px #93c5fd;
+}
+
+.roadmapLabel {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #94a3b8;
+  font-size: 0.64rem;
+  font-weight: 600;
+}
+
+.roadmapStep[data-status='current'] .roadmapLabel {
+  color: #fff;
+  font-weight: 740;
+}
+
+.passportDetails {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.passportNext {
+  display: none;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--divider);
+  border-radius: 15px;
+  background: var(--surface-subtle);
+}
+
+.passportNextHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nextBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--amber-ink);
+  font-size: 0.72rem;
+  font-weight: 760;
+}
+
+.nextXp {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-size: 0.72rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.passportNextTitle {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.passportNextTitle strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 760;
+}
+
+.passportNextTitle span {
+  flex: none;
+  color: var(--muted-soft);
+  font-size: 0.76rem;
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+}
+
+.nextTrack {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.nextFill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-green);
+}
+
+.nextHint {
+  color: var(--muted-soft);
+  font-size: 0.74rem;
+}
+
+.passportRecent {
+  display: none;
+  gap: 7px;
+  overflow: hidden;
+}
+
+.recentLabel {
+  color: var(--muted-soft);
+  font-size: 0.7rem;
+  font-weight: 760;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.unlockChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.unlockChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1px solid rgb(16 185 129 / 28%);
+  border-radius: 999px;
+  background: var(--positive-surface);
+  color: var(--positive-ink);
+  font-size: 0.74rem;
+  font-weight: 680;
+}
+
+.unlockChip strong {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.passportFooter {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--divider);
+  color: var(--primary-ink);
+  font-size: 0.8rem;
+  font-weight: 740;
+}
+
+/* Progressive reveal as the viewport / passport card grows taller */
+@container passport (min-height: 235px) {
+  .passportDetails {
+    justify-content: space-between;
+    padding: 12px 14px;
+  }
+
+  .passportNext {
+    display: grid;
+  }
+
+  .passportDetails:not(:has(.passportNext)) .passportRecent {
+    display: grid;
+  }
+}
+
+@container passport (min-height: 315px) {
+  .passportHero {
+    gap: 12px;
+    padding: 15px 16px;
+  }
+
+  .passportShield {
+    width: 58px;
+    height: 58px;
+  }
+
+  .passportShield strong {
+    font-size: 1.4rem;
+  }
+
+  .passportRoadmap {
+    display: grid;
+  }
+}
+
+@container passport (min-height: 400px) {
+  .passportDetails {
+    padding: 14px 16px;
+    gap: 12px;
+  }
+
+  .passportRecent {
+    display: grid;
+  }
+}
+
+@container passport (min-height: 490px) {
+  .passportHero {
+    padding: 18px;
+    gap: 14px;
+  }
+
+  .passportShield {
+    width: 64px;
+    height: 64px;
+  }
+
+  .passportDetails {
+    padding: 16px 18px;
+    gap: 14px;
+  }
 }
 
 .primary,
@@ -384,20 +824,21 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 0.55rem 0.85rem;
-  gap: 0.4rem;
-  border-radius: var(--radius-control);
-  font-weight: 650;
-  font-size: 0.95rem;
+  min-height: 46px;
+  padding: 0.6rem 1rem;
+  gap: 0.45rem;
+  border-radius: 16px;
+  font-weight: 740;
+  font-size: 0.92rem;
   text-align: center;
   cursor: pointer;
 }
 
 .primary {
-  border: 1px solid transparent;
+  border: 0;
   background: var(--primary);
-  color: white;
+  color: #fff;
+  box-shadow: 0 6px 16px rgb(37 99 235 / 24%);
 }
 
 .primary:hover {
@@ -406,6 +847,7 @@
 
 .back {
   justify-self: start;
+  min-height: 38px;
   padding-left: 0;
   color: var(--primary-ink);
 }
@@ -413,62 +855,48 @@
 .editorHeading {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 0.65rem;
+  gap: 10px;
 }
 
 .specs {
   display: grid;
-  gap: 0.5rem;
+  gap: 6px;
 }
 
 .specs > div {
   display: flex;
   align-items: start;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 12px;
   border-bottom: 1px solid var(--divider);
-  padding: 0.35rem 0;
+  padding: 6px 0;
   overflow-wrap: anywhere;
 }
 
+.specs > div:last-child {
+  border-bottom: 0;
+}
+
 .specs dt {
-  color: var(--muted);
+  color: var(--muted-soft);
+  font-size: 0.85rem;
 }
 
 .specs dd {
   min-width: 0;
   text-align: right;
-  font-weight: 650;
+  font-size: 0.88rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .description {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-@media (max-width: 639px) {
-  .overview .card {
-    margin: -14px -16px 0;
-    border-radius: 0;
-  }
-
-  .overview .cover {
-    padding-bottom: 30px;
-  }
-
-  .overview .cover::after {
-    position: absolute;
-    inset: auto 0 0;
-    height: 15px;
-    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-    background: var(--canvas);
-    content: '';
-  }
-
-  .overview {
-    row-gap: 12px;
-  }
+  color: var(--muted);
+  font-size: 0.88rem;
 }
 
 @media (min-width: 41rem) {

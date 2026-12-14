@@ -73,7 +73,7 @@ function createAuth() {
       },
     },
     session: {
-      expiresIn: 7 * 24 * 60 * 60,
+      expiresIn: 30 * 24 * 60 * 60,
       updateAge: 24 * 60 * 60,
       freshAge: 24 * 60 * 60,
       cookieCache: { enabled: false },

@@ -6,7 +6,7 @@ import {
   analyticsPeriods, statisticsTabs, statisticsUrl,
   type AnalyticsPeriod, type AutoStatisticsDto, type StatisticsFilters, type StatisticsTab,
 } from '@/entities/analytics';
-import type { OwnedAuto } from '@/entities/auto';
+import type { ActiveAutoTarget, OwnedAuto } from '@/entities/auto';
 import { formatFuelConsumption } from '@/entities/fuel';
 import { expenseCategoryIds, expenseCategoryNames } from '@/entities/expense';
 import { formatCalendarDate } from '@/shared/lib/calendar-date';
@@ -14,7 +14,7 @@ import { formatRubles } from '@/shared/lib/ruble-amount';
 import { Modal } from '@/shared/ui/modal';
 import { ScreenHeader } from '@/shared/ui/screen-header';
 import { ExpenseBreakdown } from '@/widgets/expense-breakdown';
-import { HistoryAuto } from '@/widgets/history-navigation';
+import { AutoSwitcher, HistoryAuto } from '@/widgets/history-navigation';
 
 import { StatisticsHistoryList } from './history';
 import { MonthlyChart } from './monthly-chart';
@@ -36,6 +36,7 @@ type Metric = { label: string; value: string; icon: LucideIcon; tone?: 'amber' |
 type StatisticsScreenProps = {
   auto: OwnedAuto;
   periods: OwnedAuto[];
+  activeAutos?: ActiveAutoTarget[];
   data: AutoStatisticsDto;
   filters: StatisticsFilters;
   filterError: boolean;
@@ -132,16 +133,34 @@ function FuelStatistics({ data }: Pick<StatisticsScreenProps, 'data'>) {
   </>;
 }
 
-export function StatisticsScreen({ auto, periods, data, filters, filterError }: StatisticsScreenProps) {
+export function StatisticsScreen({ auto, periods, activeAutos = [], data, filters, filterError }: StatisticsScreenProps) {
   const href = (changes: Partial<StatisticsFilters>) => statisticsUrl(auto.id, auto.ownershipId, { ...filters, page: undefined, ...changes });
   const customRange = Boolean(filters.from || filters.to);
   const appliedFilters = [
     customRange && (data.range ? formatCalendarDate(data.range.from) + ' — ' + formatCalendarDate(data.range.to) : 'Нет данных за эти даты'),
     filters.category && 'Категория расходов: ' + expenseCategoryNames[filters.category],
   ].filter(Boolean);
+  const autoLabel = auto.nickname || `${auto.brand} ${auto.model}`;
 
   return <>
-    <ScreenHeader title="Статистика" wide mark={false} action={<StatisticsFiltersDialog {...{ auto, filters }} />} />
+    <ScreenHeader
+      title="Статистика"
+      wide
+      mark={false}
+      titleContent={
+        <AutoSwitcher
+          currentId={auto.id}
+          currentOwnershipId={auto.ownershipId}
+          currentLabel={autoLabel}
+          isArchived={auto.status === 'ended'}
+          options={activeAutos.map((target) => ({
+            ...target,
+            href: statisticsUrl(target.id, target.ownershipId, { ...filters, page: undefined }),
+          }))}
+        />
+      }
+      action={<StatisticsFiltersDialog {...{ auto, filters }} />}
+    />
     <div className={styles.screen}>
       {(periods.length > 1 || auto.endedAt) && <HistoryAuto auto={auto} periods={periods}
         href={(id, ownershipId) => statisticsUrl(id, ownershipId, { ...filters, page: undefined })} />}

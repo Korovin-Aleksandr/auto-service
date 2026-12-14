@@ -19,9 +19,8 @@ async function MileageContent({ params, searchParams }: PageProps<'/garage/[auto
   const statistics = statisticsUrl(item.id, item.ownershipId, { tab: 'mileage', period: 'all', page: page && page > 1 ? page : undefined });
   const returnUrl = localHref(search.returnTo) ?? statistics;
 
-  if (search.edit !== undefined || search.new === '1') {
+  if (search.edit !== undefined) {
     if (item.status === 'ended') redirect(statistics);
-    if (search.edit === undefined) return <MileageEditor auto={item} today={garageToday()} returnUrl={returnUrl} />;
     const id = autoIdSchema.safeParse(search.edit);
     if (!id.success) notFound();
     const record = await readMileageRecord(scope, id.data);

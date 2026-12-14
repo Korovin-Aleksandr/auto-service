@@ -12,32 +12,33 @@ import {
   type MileageScope, type OwnershipDateBounds,
 } from '@/server/garage/history-access';
 
-import { assertMileageSequence, mileageAscending, mileageDescending, scopedMileage } from './store';
+import {
+  assertMileageSequence, mileageDescending, mileageSourceOrder, mileageSourceRank, scopedMileage,
+} from './store';
 
 const pageSize = 25;
 
 type MileageHistoryQuery = { page: number; recordId?: string; from?: string; to?: string };
+type MileageRow = typeof mileageRecord.$inferSelect;
 
-export function listMileage(scope: MileageScope, page: number, bounds?: OwnershipDateBounds) {
-  if (!bounds) return readMileagePage(getDb(), scope, { page });
-  const range = clampRangeToOwnership({}, bounds);
-  if (!range) return Promise.resolve({ readings: [], hasNext: false });
-  return readMileagePage(getDb(), scope, { page, ...range });
-}
+const readingSelection = {
+  id: mileageRecord.id,
+  eventId: mileageRecord.eventId,
+  fuelRecordId: mileageRecord.fuelRecordId,
+  mileage: mileageRecord.mileage,
+  recordedAt: mileageRecord.recordedAt,
+  createdAt: mileageRecord.createdAt,
+  source: mileageRecord.source,
+  note: mileageRecord.note,
+  version: mileageRecord.version,
+};
 
-export async function readMileageRecord(scope: MileageScope, recordId: string): Promise<MileageReading | null> {
-  const db = getDb();
-  const [row] = await db.select().from(mileageRecord).where(and(scopedMileage(scope), eq(mileageRecord.id, recordId)));
-  if (!row) return null;
+type SelectedReading = Pick<
+  MileageRow,
+  'id' | 'eventId' | 'fuelRecordId' | 'mileage' | 'recordedAt' | 'createdAt' | 'source' | 'note' | 'version'
+>;
 
-  const sourceOrder = sql`case ${mileageRecord.source} when 'purchase' then 0 when 'sale' then 2 else 1 end`;
-  const rowSourceOrder = row.source === 'purchase' ? 0 : row.source === 'sale' ? 2 : 1;
-  const order = sql`(${mileageRecord.recordedAt}, ${sourceOrder}, ${mileageRecord.createdAt}, ${mileageRecord.id})`;
-  const target = sql`(${row.recordedAt}::date, ${rowSourceOrder}, ${row.createdAt.toISOString()}::timestamptz, ${row.id}::uuid)`;
-  const [previous] = await db.select({ mileage: mileageRecord.mileage }).from(mileageRecord)
-    .where(and(scopedMileage(scope), sql`${order} < ${target}`))
-    .orderBy(...mileageDescending).limit(1);
-
+function toMileageReading(row: SelectedReading, previousMileage: number | undefined): MileageReading {
   return {
     id: row.id,
     eventId: row.eventId,
@@ -48,47 +49,76 @@ export async function readMileageRecord(scope: MileageScope, recordId: string): 
     source: row.source,
     note: row.note,
     version: row.version,
-    lowerThanPrevious: previous !== undefined && row.mileage < previous.mileage,
+    lowerThanPrevious: previousMileage !== undefined && row.mileage < previousMileage,
   };
+}
+
+async function readPreviousMileage(
+  db: Pick<Transaction, 'select'>,
+  scope: MileageScope,
+  row: Pick<SelectedReading, 'id' | 'recordedAt' | 'createdAt' | 'source'>,
+): Promise<number | undefined> {
+  const order = sql`(${mileageRecord.recordedAt}, ${mileageSourceOrder}, ${mileageRecord.createdAt}, ${mileageRecord.id})`;
+  const target = sql`(${row.recordedAt}::date, ${mileageSourceRank(row.source)}, ${row.createdAt.toISOString()}::timestamptz, ${row.id}::uuid)`;
+  const [previous] = await db.select({ mileage: mileageRecord.mileage })
+    .from(mileageRecord)
+    .where(and(scopedMileage(scope), sql`${order} < ${target}`))
+    .orderBy(...mileageDescending)
+    .limit(1);
+  return previous?.mileage;
+}
+
+export function listMileage(scope: MileageScope, page: number, bounds?: OwnershipDateBounds) {
+  if (!bounds) return readMileagePage(getDb(), scope, { page });
+  const range = clampRangeToOwnership({}, bounds);
+  if (!range) return Promise.resolve({ readings: [], hasNext: false });
+  return readMileagePage(getDb(), scope, { page, ...range });
+}
+
+export async function readMileageRecord(scope: MileageScope, recordId: string): Promise<MileageReading | null> {
+  const db = getDb();
+  const [row] = await db.select(readingSelection).from(mileageRecord)
+    .where(and(scopedMileage(scope), eq(mileageRecord.id, recordId)));
+  if (!row) return null;
+  const previousMileage = await readPreviousMileage(db, scope, row);
+  return toMileageReading(row, previousMileage);
 }
 
 export async function readMileagePage(db: Pick<Transaction, 'select'>, scope: MileageScope, query: MileageHistoryQuery) {
   const { page, recordId, from, to } = query;
-  const history = db.select({
-    id: mileageRecord.id,
-    eventId: mileageRecord.eventId,
-    fuelRecordId: mileageRecord.fuelRecordId,
-    mileage: mileageRecord.mileage,
-    recordedAt: mileageRecord.recordedAt,
-    createdAt: mileageRecord.createdAt,
-    source: mileageRecord.source,
-    note: mileageRecord.note,
-    version: mileageRecord.version,
-    ordering: sql<number>`row_number() over (order by ${sql.join(mileageDescending, sql`, `)})`.as('ordering'),
-    lowerThanPrevious: sql<boolean>`coalesce(${mileageRecord.mileage} < lag(${mileageRecord.mileage})
-      over (order by ${sql.join(mileageAscending, sql`, `)}), false)`.as('lower_than_previous'),
-  }).from(mileageRecord).where(scopedMileage(scope)).as('history');
+  const rangeMatch = and(
+    scopedMileage(scope),
+    from ? gte(mileageRecord.recordedAt, from) : undefined,
+    to ? lte(mileageRecord.recordedAt, to) : undefined,
+  );
 
-  const rows = await db.select().from(history).where(and(
-    recordId ? eq(history.id, recordId) : undefined,
-    from ? gte(history.recordedAt, from) : undefined,
-    to ? lte(history.recordedAt, to) : undefined,
-  ))
-    .orderBy(history.ordering).limit(pageSize + 1).offset(recordId ? 0 : (page - 1) * pageSize);
+  if (recordId) {
+    const [row] = await db.select(readingSelection).from(mileageRecord)
+      .where(and(rangeMatch, eq(mileageRecord.id, recordId)));
+    if (!row) return { readings: [], hasNext: false };
+    const previousMileage = await readPreviousMileage(db, scope, row);
+    return { readings: [toMileageReading(row, previousMileage)], hasNext: false };
+  }
 
-  const readings: MileageReading[] = rows.slice(0, pageSize).map((row) => ({
-    id: row.id,
-    eventId: row.eventId,
-    fuelRecordId: row.fuelRecordId,
-    mileage: row.mileage,
-    recordedAt: row.recordedAt,
-    createdAt: row.createdAt.toISOString(),
-    source: row.source,
-    note: row.note,
-    version: row.version,
-    lowerThanPrevious: row.lowerThanPrevious,
-  }));
-  return { readings, hasNext: rows.length > pageSize };
+  const rows = await db.select(readingSelection).from(mileageRecord)
+    .where(rangeMatch)
+    .orderBy(...mileageDescending)
+    .limit(pageSize + 1)
+    .offset((page - 1) * pageSize);
+
+  const hasNext = rows.length > pageSize;
+  const pageRows = rows.slice(0, pageSize);
+  const oldestPredecessor = hasNext
+    ? rows[pageSize].mileage
+    : pageRows.length > 0 && from !== undefined
+      ? await readPreviousMileage(db, scope, pageRows[pageRows.length - 1])
+      : undefined;
+
+  const readings: MileageReading[] = pageRows.map((row, index) => {
+    const previousMileage = index + 1 < pageRows.length ? pageRows[index + 1].mileage : oldestPredecessor;
+    return toMileageReading(row, previousMileage);
+  });
+  return { readings, hasNext };
 }
 
 export async function addMileage(scope: MileageScope, data: CreateMileage) {

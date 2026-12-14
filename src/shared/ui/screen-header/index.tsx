@@ -6,6 +6,7 @@ import styles from './screen-header.module.css';
 
 export function ScreenHeader({
   title,
+  titleContent,
   backHref,
   wide = false,
   mark = true,
@@ -13,6 +14,7 @@ export function ScreenHeader({
   titleAs: Title = 'h1',
 }: {
   title: string;
+  titleContent?: ReactNode;
   backHref?: string;
   wide?: boolean;
   mark?: boolean;
@@ -21,15 +23,17 @@ export function ScreenHeader({
 }) {
   return (
     <header className={styles.header}>
-      <div className={wide ? styles.wide : styles.bar} data-leading={Boolean(backHref || mark)} data-action={Boolean(action)}>
-        {backHref ? (
-          <Link className={styles.back} href={backHref} aria-label="Назад">
-            <ChevronLeft size={24} aria-hidden="true" />
-          </Link>
-        ) : mark ? (
-          <span className={styles.mark}><CarFront size={22} aria-hidden="true" /></span>
-        ) : null}
-        <Title className={styles.title}>{title}</Title>
+      <div className={wide ? styles.wide : styles.bar}>
+        <div className={styles.leading}>
+          {backHref ? (
+            <Link className={styles.back} href={backHref} aria-label="Назад">
+              <ChevronLeft size={21} aria-hidden="true" />
+            </Link>
+          ) : mark ? (
+            <span className={styles.mark} aria-hidden="true"><CarFront size={19} /></span>
+          ) : null}
+          {titleContent ?? <Title className={styles.title}>{title}</Title>}
+        </div>
         {action && <div className={styles.action}>{action}</div>}
       </div>
     </header>

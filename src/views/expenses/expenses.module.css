@@ -8,6 +8,7 @@
   display: grid;
   gap: 12px;
   padding: 16px;
+  border: 1px solid var(--divider);
   border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: var(--shadow-card);

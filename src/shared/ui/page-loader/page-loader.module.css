@@ -1,7 +1,7 @@
 .loader {
   position: fixed;
   inset: 0;
-  z-index: 1;
+  z-index: 15;
   display: grid;
   place-content: center;
   justify-items: center;
@@ -12,6 +12,13 @@
   font-size: 0.9rem;
   font-weight: 600;
   text-align: center;
+}
+
+.overlay {
+  z-index: 22;
+  background: color-mix(in srgb, var(--canvas) 78%, transparent);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 
 .mark {

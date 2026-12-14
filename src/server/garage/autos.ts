@@ -97,20 +97,36 @@ export async function listGarageAutos(userId: string): Promise<GarageAuto[]> {
   return items.map(normalizeOwnedAuto);
 }
 
-export const listActiveAutoTargets = cache((userId: string) =>
-  getDb().select({ id: autoOwnership.autoId, ownershipId: autoOwnership.id, isPrimary: autoOwnership.isPrimary })
+export const listActiveAutoTargets = cache(async (userId: string) => {
+  const rows = await getDb().select({
+    id: autoOwnership.autoId,
+    ownershipId: autoOwnership.id,
+    isPrimary: autoOwnership.isPrimary,
+    nickname: autoOwnership.nickname,
+    licensePlate: autoOwnership.licensePlate,
+    brand: autoBrand.name,
+    model: autoModel.name,
+  })
     .from(autoOwnership)
+    .innerJoin(auto, eq(auto.id, autoOwnership.autoId))
+    .innerJoin(autoBrand, eq(autoBrand.id, auto.brandId))
+    .innerJoin(autoModel, eq(autoModel.id, auto.modelId))
     .where(and(eq(autoOwnership.userId, userId), eq(autoOwnership.status, 'active')))
-    .orderBy(desc(autoOwnership.isPrimary), desc(autoOwnership.startedAt), desc(autoOwnership.createdAt)),
-);
+    .orderBy(desc(autoOwnership.isPrimary), desc(autoOwnership.startedAt), desc(autoOwnership.createdAt));
 
-export async function listOwnerships(userId: string, autoId: string) {
+  return rows.map(({ nickname, brand, model, ...rest }) => ({
+    ...rest,
+    label: nickname || `${brand} ${model}`,
+  }));
+});
+
+export const listOwnerships = cache(async (userId: string, autoId: string) => {
   const periods = (await ownedAutos({})
     .where(and(eq(autoOwnership.userId, userId), eq(autoOwnership.autoId, autoId)))
     .orderBy(desc(autoOwnership.startedAt), desc(autoOwnership.createdAt))).map(normalizeOwnedAuto);
   if (!periods.length) throw inaccessible();
   return periods;
-}
+});
 
 const moscowDate = new Intl.DateTimeFormat('sv-SE', { timeZone: moscowTimeZone });
 

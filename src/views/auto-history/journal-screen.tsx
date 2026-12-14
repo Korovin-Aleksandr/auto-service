@@ -2,7 +2,7 @@ import { CarFront, ChevronRight, Coins, Ellipsis, Filter, Fuel, SlidersHorizonta
 import Form from 'next/form';
 import Link from 'next/link';
 
-import type { OwnedAuto } from '@/entities/auto';
+import type { ActiveAutoTarget, OwnedAuto } from '@/entities/auto';
 import { eventCategories, eventUrl, type JournalEntry, type JournalFilters } from '@/entities/auto-event';
 import { expensesUrl } from '@/entities/expense';
 import { fuelUrl } from '@/entities/fuel';
@@ -10,7 +10,7 @@ import { withQueryParam } from '@/shared/lib/local-href';
 import { formatRubles } from '@/shared/lib/ruble-amount';
 import { Modal } from '@/shared/ui/modal';
 import { ScreenHeader } from '@/shared/ui/screen-header';
-import { HistoryAuto, HistoryPagination } from '@/widgets/history-navigation';
+import { AutoSwitcher, HistoryAuto, HistoryPagination } from '@/widgets/history-navigation';
 
 import { formatMileage, formatMonth, formatShortDate } from './history-parts';
 import styles from './history.module.css';
@@ -30,6 +30,7 @@ const icons = { maintenance: Wrench, repair: CarFront, tuning: SlidersHorizontal
 type JournalScreenProps = {
   auto: OwnedAuto;
   periods: OwnedAuto[];
+  activeAutos?: ActiveAutoTarget[];
   entries: JournalEntry[];
   filters: JournalFilters;
   hasNext: boolean;
@@ -99,7 +100,7 @@ function JournalRow({ entry, auto, returnTo }: { entry: JournalEntry; auto: Owne
   </li>;
 }
 
-export function JournalScreen({ auto, periods, entries, filters, hasNext, filterError }: JournalScreenProps) {
+export function JournalScreen({ auto, periods, activeAutos = [], entries, filters, hasNext, filterError }: JournalScreenProps) {
   const groups = new Map<string, JournalEntry[]>();
   for (const entry of entries) {
     const key = entry.date.slice(0, 7);
@@ -110,11 +111,31 @@ export function JournalScreen({ auto, periods, entries, filters, hasNext, filter
   const filtered = Object.entries(filters).some(([key, value]) => key !== 'page' && value !== undefined && value !== '');
   const returnTo = journalHref(auto, filters);
   const activeChip = chips.some(({ id }) => id === filters.category) ? filters.category : 'more';
+  const autoLabel = auto.nickname || `${auto.brand} ${auto.model}`;
 
   return <>
-    <ScreenHeader title="Журнал" mark={false} wide action={<JournalFilters auto={auto} filters={filters} />} />
+    <ScreenHeader
+      title="Журнал"
+      mark={false}
+      wide
+      titleContent={
+        <AutoSwitcher
+          currentId={auto.id}
+          currentOwnershipId={auto.ownershipId}
+          currentLabel={autoLabel}
+          isArchived={auto.status === 'ended'}
+          options={activeAutos.map((target) => ({
+            ...target,
+            href: journalHref({ ...auto, id: target.id, ownershipId: target.ownershipId }, { ...filters, page: 1 }),
+          }))}
+        />
+      }
+      action={<JournalFilters auto={auto} filters={filters} />}
+    />
     <div className={styles.screen}>
-      <HistoryAuto auto={auto} periods={periods} href={(id, ownershipId) => journalHref({ ...auto, id, ownershipId }, { ...filters, page: 1 })} />
+      {(periods.length > 1 || auto.endedAt) && (
+        <HistoryAuto auto={auto} periods={periods} href={(id, ownershipId) => journalHref({ ...auto, id, ownershipId }, { ...filters, page: 1 })} />
+      )}
       <nav className={styles.chips} aria-label="Фильтр по категории">
         {chips.map(({ id, label }) => <Link key={label} href={journalHref(auto, { ...filters, category: id, page: 1 })}
           aria-current={activeChip === id ? 'page' : undefined}>
@@ -122,10 +143,18 @@ export function JournalScreen({ auto, periods, entries, filters, hasNext, filter
         </Link>)}
       </nav>
       {filterError && <p className={styles.warning} role="alert">Проверьте категории, даты и пробег в фильтрах.</p>}
-      {entries.length ? [...groups].map(([key, group]) => <section key={key} className={styles.group}>
-        <h2>{formatMonth(key)}</h2>
-        <ul className={styles.rows}>{group.map((entry) => <JournalRow key={entry.kind + ':' + entry.id} entry={entry} auto={auto} returnTo={returnTo} />)}</ul>
-      </section>) : <section className={styles.panel}>
+      {entries.length ? [...groups].map(([key, group]) => {
+        const monthSum = group.reduce((sum, entry) => sum + (entry.amount ?? 0), 0);
+        return (
+          <section key={key} className={styles.group}>
+            <div className={styles.groupHead}>
+              <h2>{formatMonth(key)}</h2>
+              {monthSum > 0 && <span className={styles.groupSum}>{formatRubles(monthSum)}</span>}
+            </div>
+            <ul className={styles.rows}>{group.map((entry) => <JournalRow key={entry.kind + ':' + entry.id} entry={entry} auto={auto} returnTo={returnTo} />)}</ul>
+          </section>
+        );
+      }) : <section className={styles.panel}>
         <h2>{filtered || filters.page > 1 ? 'Записи не найдены' : 'Журнал пока пуст'}</h2>
         {filtered && <p className={styles.muted}>Измените фильтры, чтобы увидеть больше записей.</p>}
       </section>}

@@ -1,85 +1,85 @@
 .stack {
   position: fixed;
-  right: 1rem;
-  bottom: 5.5rem;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 60;
   display: grid;
-  gap: 0.65rem;
-  width: min(calc(100vw - 2rem), 22rem);
+  gap: 8px;
+  width: min(calc(100vw - 24px), 24rem);
   pointer-events: none;
 }
 
 .toast {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 0.75rem;
-  padding: 0.85rem 0.9rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--header);
-  color: var(--on-header);
-  box-shadow: 0 12px 28px rgb(16 24 40 / 28%);
+  align-items: center;
+  gap: 11px;
+  padding: 12px 13px;
+  border: 1px solid rgb(147 197 253 / 35%);
+  border-radius: 18px;
+  background: linear-gradient(135deg, #0f172a, #1e3a8a);
+  color: #f8fafc;
+  box-shadow: 0 14px 34px rgb(15 23 42 / 38%);
   pointer-events: auto;
 }
 
 .icon {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-control);
-  background: var(--amber-soft);
-  color: var(--amber-ink);
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #facc15, #ca8a04);
+  color: #422006;
 }
 
 .body {
   display: grid;
-  gap: 0.15rem;
+  gap: 2px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .kicker {
-  font-size: 0.74rem;
-  color: rgb(248 250 255 / 72%);
+  color: #93c5fd;
+  font-size: 0.68rem;
+  font-weight: 760;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .title {
-  font-size: 0.95rem;
+  font-size: 0.9rem;
+  font-weight: 800;
   line-height: 1.25;
 }
 
 .xp {
   width: fit-content;
-  margin-top: 0.15rem;
-  padding: 0.1rem 0.45rem;
+  margin-top: 2px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: rgb(255 241 224 / 16%);
-  color: #ffd59e;
-  font-size: 0.78rem;
-  font-weight: 700;
+  background: rgb(16 185 129 / 24%);
+  color: #6ee7b7;
+  font-size: 0.74rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .close {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: rgb(248 250 255 / 72%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 12%);
+  color: #e2e8f0;
   cursor: pointer;
 }
 
 .close:hover {
-  background: rgb(255 255 255 / 12%);
-  color: var(--on-header);
-}
-
-@media (min-width: 640px) {
-  .stack {
-    bottom: 1.5rem;
-  }
+  background: rgb(255 255 255 / 22%);
+  color: #fff;
 }

@@ -1,14 +1,14 @@
 import { formatDuration, intervalToDuration, parseISO } from 'date-fns';
 import { ru } from 'date-fns/locale';
 import {
-  CalendarDays, CarFront, ChevronLeft, ChevronRight, Coins, Ellipsis, Fuel, Gauge, Plus, Trophy, Wrench,
+  CalendarDays, CarFront, Check, ChevronLeft, ChevronRight, Coins, Fuel, Gauge, Plus, Settings, Sparkles, Trophy,
   type LucideIcon,
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 
 import { attachmentThumbnailUrl, attachmentUrl } from '@/entities/attachment';
-import { autoUrl, type CatalogItem, type CatalogModel, type GarageAuto, type OwnedAuto } from '@/entities/auto';
+import { autoUrl, type ActiveAutoTarget, type CatalogItem, type CatalogModel, type GarageAuto, type OwnedAuto } from '@/entities/auto';
 import { autoFuelTypeNames, formatFuelConsumption, profileFuelType } from '@/entities/fuel';
 import type { AchievementScope, GamificationCollectionDto, GamificationSummaryDto } from '@/entities/gamification';
 import { AutoForms, CopyVin, PrimaryButton } from '@/features/auto';
@@ -16,12 +16,29 @@ import { GamificationCollection } from '@/features/gamification';
 import { formatCalendarDate } from '@/shared/lib/calendar-date';
 import { formatRubles } from '@/shared/lib/ruble-amount';
 import { ScreenHeader } from '@/shared/ui/screen-header';
+import { AutoSwitcher } from '@/widgets/history-navigation';
 
 import { AutoEditorForm } from './auto-editor-form';
 import styles from './garage.module.css';
 
 const number = new Intl.NumberFormat('ru-RU');
 const engineVolume = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1 });
+
+const roadmapLevels = [
+  { level: 1, label: 'Старт' },
+  { level: 5, label: 'Спутник' },
+  { level: 10, label: 'Проверен' },
+  { level: 15, label: 'Хранитель' },
+  { level: 20, label: 'Легенда' },
+  { level: 50, label: 'Бессм.' },
+] as const;
+
+function roadmapStatus(currentLevel: number, milestoneLevel: number, index: number) {
+  const nextMilestone = roadmapLevels[index + 1]?.level ?? Number.POSITIVE_INFINITY;
+  if (currentLevel >= nextMilestone) return 'done';
+  if (currentLevel >= milestoneLevel) return 'current';
+  return 'locked';
+}
 
 function title(item: OwnedAuto) {
   return item.brand + ' ' + item.model;
@@ -55,72 +72,121 @@ function AutoSpecs({ item }: { item: OwnedAuto }) {
 }
 
 function AutoCover({ item, detailed = false }: { item: OwnedAuto; detailed?: boolean }) {
-  return <div className={styles.cover} data-detailed={detailed || undefined}>
-    {item.coverImageId
-      // eslint-disable-next-line @next/next/no-img-element -- приватный файл с авторизованной отдачей
-      ? <img src={detailed
-          ? attachmentUrl(item.id, item.coverImageId, item.ownershipId)
-          : attachmentThumbnailUrl(item.id, item.coverImageId, item.ownershipId)}
-        alt="" loading={detailed ? 'eager' : 'lazy'} decoding="async"
-        fetchPriority={detailed ? 'high' : undefined} className={styles.coverImage} />
-      : <Image src="/auto-cover.webp" alt="" fill preload={detailed} sizes={detailed ? '(max-width: 752px) 100vw, 720px'
-        : '(max-width: 640px) 100vw, 360px'} className={styles.coverImage} />}
-    {detailed ? <div className={styles.coverTitle}>
-      <h2>{item.nickname || title(item)}</h2>
-      {item.nickname && <p>{title(item)}</p>}
-      <div className={styles.vin}>{item.licensePlate} · VIN: {item.vin} <CopyVin key={item.vin} vin={item.vin} /></div>
-      <AutoSpecs item={item} />
-    </div> : <span className={item.status === 'active' ? styles.activeBadge : styles.archiveBadge}>
-      {item.status === 'ended' ? 'В архиве' : item.isPrimary ? 'Основной' : 'Активный'}
-    </span>}
-  </div>;
+  return (
+    <div className={styles.cover} data-detailed={detailed || undefined}>
+      {item.coverImageId
+        // eslint-disable-next-line @next/next/no-img-element -- приватный файл с авторизованной отдачей
+        ? <img
+            src={detailed
+              ? attachmentUrl(item.id, item.coverImageId, item.ownershipId)
+              : attachmentThumbnailUrl(item.id, item.coverImageId, item.ownershipId)}
+            alt=""
+            loading={detailed ? 'eager' : 'lazy'}
+            decoding="async"
+            fetchPriority={detailed ? 'high' : undefined}
+            className={styles.coverImage}
+          />
+        : <Image
+            src="/auto-cover.webp"
+            alt=""
+            fill
+            preload={detailed}
+            sizes={detailed ? '(max-width: 752px) 100vw, 720px' : '(max-width: 640px) 100vw, 360px'}
+            className={styles.coverImage}
+          />}
+      <div className={styles.coverBadges}>
+        <span className={item.status === 'active' ? styles.activeBadge : styles.archiveBadge}>
+          {item.status === 'ended' ? 'В архиве' : item.isPrimary ? '★ Основной' : 'Активный'}
+        </span>
+        {detailed && <span className={styles.plateBadge}>{item.licensePlate}</span>}
+      </div>
+      {detailed && (
+        <div className={styles.coverTitle}>
+          <div className={styles.coverMain}>
+            <h2>{item.nickname || title(item)}</h2>
+            {item.nickname && <p className={styles.coverSubtitle}>{title(item)}</p>}
+            <AutoSpecs item={item} />
+          </div>
+          <div className={styles.vinRow}>
+            <span className={styles.vin}>VIN: {item.vin}</span>
+            <CopyVin key={item.vin} vin={item.vin} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function AutoCard({ item }: { item: GarageAuto }) {
-  return <article className={styles.card} data-archived={item.status === 'ended' || undefined}>
-    <Link href={ownershipLink(item)} className={styles.cardLink}>
-      <AutoCover item={item} />
-      <div className={styles.cardBody}>
-        <div className={styles.cardTitle}>
-          <h3>{item.nickname || title(item)}</h3>
-          <ChevronRight size={20} aria-hidden="true" />
+  return (
+    <article className={styles.card} data-archived={item.status === 'ended' || undefined}>
+      <Link href={ownershipLink(item)} className={styles.cardLink}>
+        <AutoCover item={item} />
+        <div className={styles.cardBody}>
+          <div className={styles.cardTitle}>
+            <h3>{item.nickname || title(item)}</h3>
+            <ChevronRight size={19} aria-hidden="true" />
+          </div>
+          {item.nickname && <p className={styles.muted}>{title(item)}</p>}
+          <p className={styles.vin}>{item.licensePlate} · VIN: {item.vin}</p>
+          <AutoSpecs item={item} />
+          <dl className={styles.readings}>
+            <div><dt>Пробег</dt><dd>{mileage(item)}</dd></div>
+            <div><dt>События</dt><dd>{number.format(item.eventCount)}</dd></div>
+            <div><dt>Расходы</dt><dd>{formatRubles(BigInt(item.totalExpenses))}</dd></div>
+          </dl>
         </div>
-        {item.nickname && <p>{title(item)}</p>}
-        <p className={styles.vin}>{item.licensePlate} · VIN: {item.vin}</p>
-        <AutoSpecs item={item} />
-        <dl className={styles.readings}>
-          <div><Gauge size={17} aria-hidden="true" /><dt>Пробег</dt><dd>{mileage(item)}</dd></div>
-          <div><Wrench size={17} aria-hidden="true" /><dt>События</dt><dd>{number.format(item.eventCount)}</dd></div>
-          <div><Coins size={17} aria-hidden="true" /><dt>Расходы</dt><dd>{formatRubles(BigInt(item.totalExpenses))}</dd></div>
-        </dl>
-      </div>
-    </Link>
-    <Link className={styles.coverAction} href={settingsLink(item)}
-      aria-label={`Настройки автомобиля ${item.nickname || title(item)}`}>
-      <Ellipsis size={20} aria-hidden="true" />
-    </Link>
-  </article>;
+      </Link>
+      <Link
+        className={styles.coverAction}
+        href={settingsLink(item)}
+        aria-label={`Настройки автомобиля ${item.nickname || title(item)}`}
+      >
+        <Settings size={17} aria-hidden="true" />
+      </Link>
+    </article>
+  );
 }
 
 export function GarageScreen({ items }: { items: GarageAuto[] }) {
   const active = items.filter((item) => item.status === 'active');
   const archive = items.filter((item) => item.status === 'ended');
-  return <div className={styles.page}>
-    {active.length ? <section className={styles.cards} aria-label="Активные автомобили">
-      {active.map((item) => <AutoCard key={item.ownershipId} item={item} />)}
-    </section> : <section className={styles.empty}>
-      <CarFront size={34} aria-hidden="true" />
-      <h2>{archive.length ? 'Нет активных автомобилей' : 'Гараж пока пуст'}</h2>
-      <p>Добавьте автомобиль по VIN, чтобы сохранить сведения о владении.</p>
-    </section>}
-    {!!archive.length && <section className={styles.archive}>
-      <h2>Архив</h2>
-      <div className={styles.cards}>{archive.map((item) => <AutoCard key={item.ownershipId} item={item} />)}</div>
-    </section>}
-    <div className={styles.heading}>
-      <Link href="/garage/new" className={styles.primary}><Plus size={19} aria-hidden="true" />Добавить автомобиль</Link>
+  return (
+    <div className={styles.page}>
+      {active.length ? (
+        <section className={styles.sectionBlock} aria-label="Активные автомобили">
+          <div className={styles.sectionHead}>
+            <h2>Активные ({active.length})</h2>
+          </div>
+          <div className={styles.cards}>
+            {active.map((item) => <AutoCard key={item.ownershipId} item={item} />)}
+          </div>
+        </section>
+      ) : (
+        <section className={styles.empty}>
+          <CarFront size={34} aria-hidden="true" />
+          <h2>{archive.length ? 'Нет активных автомобилей' : 'Гараж пока пуст'}</h2>
+          <p>Добавьте автомобиль по VIN, чтобы сохранить сведения о владении.</p>
+        </section>
+      )}
+      {!!archive.length && (
+        <section className={styles.sectionBlock}>
+          <div className={styles.sectionHead}>
+            <h2>Архив ({archive.length})</h2>
+          </div>
+          <div className={styles.cards}>
+            {archive.map((item) => <AutoCard key={item.ownershipId} item={item} />)}
+          </div>
+        </section>
+      )}
+      <div className={styles.heading}>
+        <Link href="/garage/new" className={styles.primary}>
+          <Plus size={19} aria-hidden="true" />
+          Добавить автомобиль
+        </Link>
+      </div>
     </div>
-  </div>;
+  );
 }
 
 function BackLink({ href, children }: { href: string; children: string }) {
@@ -138,14 +204,16 @@ type MetricProps = {
   label: string;
   value: string;
   icon: LucideIcon;
-  tone?: 'green' | 'orange';
+  tone?: 'green' | 'orange' | 'indigo';
 };
 
 function AutoMetric({ label, value, icon: Icon, tone }: MetricProps) {
-  return <div className={styles.metric}>
-    <span className={styles.metricIcon} data-tone={tone}><Icon size={20} aria-hidden="true" /></span>
-    <div><strong>{value}</strong><small>{label}</small></div>
-  </div>;
+  return (
+    <div className={styles.metric}>
+      <span className={styles.metricIcon} data-tone={tone}><Icon size={18} aria-hidden="true" /></span>
+      <div><strong>{value}</strong><small>{label}</small></div>
+    </div>
+  );
 }
 
 type AutoScreenProps = {
@@ -155,58 +223,175 @@ type AutoScreenProps = {
   monthlyExpenses: string | null;
   averageFuelConsumption: number | null;
   gamification: GamificationSummaryDto;
+  activeAutos?: ActiveAutoTarget[];
 };
 
-export function AutoScreen({ item, today, monthlyExpenses, averageFuelConsumption, gamification }: AutoScreenProps) {
-  const { level, unlockedCount, totalCount, nextUp } = gamification;
-  return <>
-    <ScreenHeader title={item.nickname || title(item)} backHref="/garage?list=1" action={
-      <Link className={styles.settingsAction} href={settingsLink(item)} aria-label="Настройки автомобиля">
-        <Ellipsis size={23} aria-hidden="true" />
-      </Link>
-    } />
-    <div className={`${styles.page} ${styles.overview}`}>
-      <div className={styles.card} data-archived={item.status === 'ended' || undefined}>
-        <AutoCover item={item} detailed />
+export function AutoScreen({
+  item,
+  today,
+  monthlyExpenses,
+  averageFuelConsumption,
+  gamification,
+  activeAutos = [],
+}: AutoScreenProps) {
+  const { level, unlockedCount, totalCount, nextUp, recentUnlocks } = gamification;
+  const remainingXp = Math.max(0, level.requiredForNext - level.progressXp);
+  const nextPercent = nextUp && nextUp.targetValue > 0
+    ? Math.min(100, Math.round((Math.min(nextUp.currentValue, nextUp.targetValue) / nextUp.targetValue) * 100))
+    : 0;
+  const nextRemaining = nextUp ? Math.max(0, nextUp.targetValue - nextUp.currentValue) : 0;
+  const autoLabel = item.nickname || title(item);
+  const latestBadges = recentUnlocks.slice(0, 4);
+
+  return (
+    <>
+      <ScreenHeader
+        title={autoLabel}
+        wide
+        backHref="/garage?list=1"
+        titleContent={
+          <AutoSwitcher
+            currentId={item.id}
+            currentOwnershipId={item.ownershipId}
+            currentLabel={autoLabel}
+            isArchived={item.status === 'ended'}
+            options={activeAutos.map((target) => ({
+              ...target,
+              href: autoUrl(target.id, target.ownershipId),
+            }))}
+          />
+        }
+        action={
+          <Link className={styles.settingsAction} href={settingsLink(item)} aria-label="Настройки автомобиля">
+            <Settings size={18} aria-hidden="true" />
+          </Link>
+        }
+      />
+      <div className={`${styles.page} ${styles.overview}`}>
+        <div className={styles.card} data-archived={item.status === 'ended' || undefined}>
+          <AutoCover item={item} detailed />
+        </div>
+
+        <section className={styles.metrics} aria-label="Показатели автомобиля">
+          <AutoMetric label="Пробег" value={mileage(item)} icon={Gauge} />
+          <AutoMetric label="Владение" value={ownershipDuration(item.startedAt, item.endedAt ?? today)} icon={CalendarDays} tone="indigo" />
+          <AutoMetric
+            label="Расчётный расход"
+            value={averageFuelConsumption === null ? '—' : formatFuelConsumption(averageFuelConsumption)}
+            icon={Fuel}
+            tone="green"
+          />
+          <AutoMetric
+            label="Расходы за месяц"
+            value={monthlyExpenses === null ? '—' : formatRubles(BigInt(monthlyExpenses))}
+            icon={Coins}
+            tone="orange"
+          />
+        </section>
+
+        <Link
+          className={styles.passportCard}
+          href={autoUrl(item.id, item.ownershipId, '/achievements')}
+        >
+          <div className={styles.passportHero}>
+            <div className={styles.passportTop}>
+              <span className={styles.passportKicker}>
+                <Trophy size={15} aria-hidden="true" />
+                Паспорт прогресса авто
+              </span>
+              <span className={styles.passportOpen}>
+                Все награды
+                <ChevronRight size={14} aria-hidden="true" />
+              </span>
+            </div>
+
+            <div className={styles.passportBody}>
+              <div className={styles.passportShield}>
+                <strong>{level.level}</strong>
+                <span>LVL</span>
+              </div>
+              <div className={styles.passportInfo}>
+                <strong>{level.title}</strong>
+                <small>{number.format(level.totalXp)} XP · получено {unlockedCount} из {totalCount}</small>
+                <div className={styles.passportTrack} aria-hidden="true">
+                  <div className={styles.passportFill} style={{ width: `${level.progressPercent}%` }} />
+                </div>
+                <span className={styles.passportRemaining}>
+                  Ещё {number.format(remainingXp)} XP до {level.level + 1} LVL
+                </span>
+              </div>
+            </div>
+
+            <div className={styles.passportRoadmap} aria-hidden="true">
+              {roadmapLevels.map((step, index) => {
+                const status = roadmapStatus(level.level, step.level, index);
+                return (
+                  <div key={step.level} className={styles.roadmapStep} data-status={status}>
+                    <span className={styles.roadmapNode}>
+                      {status === 'done' ? '✓' : step.level === 50 ? '50+' : step.level}
+                    </span>
+                    <span className={styles.roadmapLabel}>{step.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className={styles.passportDetails}>
+            {nextUp && (
+              <div className={styles.passportNext}>
+                <div className={styles.passportNextHead}>
+                  <span className={styles.nextBadge}>
+                    <Sparkles size={13} aria-hidden="true" />
+                    В шаге от награды
+                  </span>
+                  <span className={styles.nextXp}>+{number.format(nextUp.xp)} XP</span>
+                </div>
+                <div className={styles.passportNextTitle}>
+                  <strong>{nextUp.title}</strong>
+                  <span>
+                    {number.format(Math.min(nextUp.currentValue, nextUp.targetValue))}/{number.format(nextUp.targetValue)} {nextUp.unitLabel}
+                  </span>
+                </div>
+                <div className={styles.nextTrack} aria-hidden="true">
+                  <div className={styles.nextFill} style={{ width: `${nextPercent}%` }} />
+                </div>
+                {nextRemaining > 0 && (
+                  <p className={styles.nextHint}>
+                    Осталось {number.format(nextRemaining)} {nextUp.unitLabel}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className={styles.passportRecent}>
+              <span className={styles.recentLabel}>Последние награды</span>
+              {latestBadges.length > 0 ? (
+                <div className={styles.unlockChips}>
+                  {latestBadges.map((unlock) => (
+                    <span key={`${unlock.code}-${unlock.tier ?? ''}-${unlock.periodYear ?? ''}`} className={styles.unlockChip}>
+                      <Check size={12} strokeWidth={3} aria-hidden="true" />
+                      <span>{unlock.title}</span>
+                      <strong>+{number.format(unlock.xp)} XP</strong>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className={styles.nextHint}>
+                  Добавляйте события, заправки и расходы — первые достижения появятся здесь сразу.
+                </p>
+              )}
+            </div>
+
+            <div className={styles.passportFooter}>
+              <span>Открыть центр прогресса и наград ({unlockedCount} из {totalCount})</span>
+              <ChevronRight size={16} aria-hidden="true" />
+            </div>
+          </div>
+        </Link>
       </div>
-      <section className={styles.metrics} aria-label="Показатели автомобиля">
-        <AutoMetric label="Пробег" value={mileage(item)} icon={Gauge} />
-        <AutoMetric label="Владение" value={ownershipDuration(item.startedAt, item.endedAt ?? today)} icon={CalendarDays} />
-        <AutoMetric label="Расчётный средний расход"
-          value={averageFuelConsumption === null ? '—' : formatFuelConsumption(averageFuelConsumption)}
-          icon={Fuel} tone="green" />
-        <AutoMetric label="Расходы за месяц"
-          value={monthlyExpenses === null ? '—' : formatRubles(BigInt(monthlyExpenses))} icon={Coins} tone="orange" />
-      </section>
-      <Link className={`${styles.panel} ${styles.achievementsCard}`}
-        href={autoUrl(item.id, item.ownershipId, '/achievements')}>
-        <div className={styles.achievementsTop}>
-          <span className={styles.achievements}>
-            <Trophy size={21} aria-hidden="true" />
-            <span>Мои достижения</span>
-          </span>
-          <span className={styles.levelPill}>
-            {level.level} LVL · {level.title}
-          </span>
-          <ChevronRight size={19} aria-hidden="true" />
-        </div>
-        <div className={styles.xpRow}>
-          <div className={styles.xpMeta}>
-            <span>{number.format(level.totalXp)} XP · получено {unlockedCount} из {totalCount}</span>
-            <span>{number.format(level.progressXp)} / {number.format(level.requiredForNext)} XP</span>
-          </div>
-          <div className={styles.xpTrack} aria-hidden="true">
-            <div className={styles.xpFill} style={{ width: `${level.progressPercent}%` }} />
-          </div>
-        </div>
-        {nextUp && (
-          <p className={styles.nextAchievement}>
-            Ближайшее: <strong>{nextUp.title}</strong> ({number.format(nextUp.currentValue)}/{number.format(nextUp.targetValue)} {nextUp.unitLabel})
-          </p>
-        )}
-      </Link>
-    </div>
-  </>;
+    </>
+  );
 }
 
 type AchievementsScreenProps = {
@@ -216,14 +401,19 @@ type AchievementsScreenProps = {
 };
 
 export function AchievementsScreen({ item, collection, initialTab }: AchievementsScreenProps) {
-  return <>
-    <ScreenHeader title="Достижения" backHref={ownershipLink(item)} />
-    <GamificationCollection
-      collection={collection}
-      autoLabel={item.nickname || title(item)}
-      initialTab={initialTab}
-    />
-  </>;
+  return (
+    <>
+      <ScreenHeader title="Прогресс и награды" wide backHref={ownershipLink(item)} />
+      <GamificationCollection
+        collection={collection}
+        autoLabel={item.nickname || title(item)}
+        autoId={item.id}
+        ownershipId={item.ownershipId}
+        editable={item.status === 'active'}
+        initialTab={initialTab}
+      />
+    </>
+  );
 }
 
 export function ArchivedAutoDetails({ item }: { item: OwnedAuto }) {
@@ -233,28 +423,32 @@ export function ArchivedAutoDetails({ item }: { item: OwnedAuto }) {
     ['Мощность', item.horsepower ? item.horsepower + ' л. с.' : null], ['Топливо', fuelLabel(item.fuelType)],
     ['Коробка передач', item.transmission], ['Привод', item.driveType], ['Кузов', item.bodyType], ['Цвет', item.color],
   ];
-  return <div className={styles.page}>
-    <BackLink href={ownershipLink(item)}>К автомобилю</BackLink>
-    <h1>Данные автомобиля</h1>
-    <section className={styles.panel}>
-      <h2>Характеристики</h2>
-      <dl className={styles.specs}>{specs.map(([label, value]) => value === null ? null : <div key={label}>
-        <dt>{label}</dt><dd>{value}</dd>
-      </div>)}</dl>
-    </section>
-    <section className={styles.panel}>
-      <h2>Владение</h2>
-      <dl className={styles.specs}>
-        <div><dt>Начало</dt><dd>{formatCalendarDate(item.startedAt)}</dd></div>
-        {item.endedAt && <div><dt>Завершение</dt><dd>{formatCalendarDate(item.endedAt)}</dd></div>}
-        {item.purchaseMileage !== null && <div><dt>Пробег при покупке</dt><dd>{number.format(item.purchaseMileage)} км</dd></div>}
-        {item.saleMileage !== null && <div><dt>Пробег при завершении</dt><dd>{number.format(item.saleMileage)} км</dd></div>}
-        {item.purchasePrice !== null && <div><dt>Цена покупки</dt><dd>{formatRubles(item.purchasePrice)}</dd></div>}
-        {item.salePrice !== null && <div><dt>Цена продажи</dt><dd>{formatRubles(item.salePrice)}</dd></div>}
-      </dl>
-      {item.description && <p className={styles.description}>{item.description}</p>}
-    </section>
-  </div>;
+  return (
+    <div className={styles.page}>
+      <BackLink href={ownershipLink(item)}>К автомобилю</BackLink>
+      <h1>Данные автомобиля</h1>
+      <section className={styles.panel}>
+        <h2>Характеристики</h2>
+        <dl className={styles.specs}>
+          {specs.map(([label, value]) => value === null ? null : (
+            <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+          ))}
+        </dl>
+      </section>
+      <section className={styles.panel}>
+        <h2>Владение</h2>
+        <dl className={styles.specs}>
+          <div><dt>Начало</dt><dd>{formatCalendarDate(item.startedAt)}</dd></div>
+          {item.endedAt && <div><dt>Завершение</dt><dd>{formatCalendarDate(item.endedAt)}</dd></div>}
+          {item.purchaseMileage !== null && <div><dt>Пробег при покупке</dt><dd>{number.format(item.purchaseMileage)} км</dd></div>}
+          {item.saleMileage !== null && <div><dt>Пробег при завершении</dt><dd>{number.format(item.saleMileage)} км</dd></div>}
+          {item.purchasePrice !== null && <div><dt>Цена покупки</dt><dd>{formatRubles(item.purchasePrice)}</dd></div>}
+          {item.salePrice !== null && <div><dt>Цена продажи</dt><dd>{formatRubles(item.salePrice)}</dd></div>}
+        </dl>
+        {item.description && <p className={styles.description}>{item.description}</p>}
+      </section>
+    </div>
+  );
 }
 
 type AutoEditorProps = {
@@ -266,21 +460,25 @@ type AutoEditorProps = {
 };
 
 export function AutoEditor({ item, brands, models, today, supportEmail }: AutoEditorProps) {
-  return <div className={styles.page}>
-    <BackLink href={item ? ownershipLink(item) : '/garage?list=1'}>{item ? 'К автомобилю' : 'Мой гараж'}</BackLink>
-    <div className={styles.editorHeading}>
-      <h1>{item ? 'Настройки автомобиля' : 'Добавить автомобиль'}</h1>
-      {item && !item.isPrimary && <PrimaryButton id={item.id} />}
+  return (
+    <div className={styles.page}>
+      <BackLink href={item ? ownershipLink(item) : '/garage?list=1'}>{item ? 'К автомобилю' : 'Мой гараж'}</BackLink>
+      <div className={styles.editorHeading}>
+        <h1>{item ? 'Настройки автомобиля' : 'Добавить автомобиль'}</h1>
+        {item && !item.isPrimary && <PrimaryButton id={item.id} />}
+      </div>
+      {item
+        ? <AutoEditorForm item={item} brands={brands} models={models} today={today} supportEmail={supportEmail} />
+        : <AutoForms brands={brands} models={models} today={today} supportEmail={supportEmail} />}
     </div>
-    {item
-      ? <AutoEditorForm item={item} brands={brands} models={models} today={today} supportEmail={supportEmail} />
-      : <AutoForms brands={brands} models={models} today={today} supportEmail={supportEmail} />}
-  </div>;
+  );
 }
 
 export function GarageNotFound() {
-  return <section className={styles.panel}>
-    <h1>Автомобиль не найден</h1>
-    <BackLink href="/garage?list=1">Мой гараж</BackLink>
-  </section>;
+  return (
+    <section className={styles.panel}>
+      <h1>Автомобиль не найден</h1>
+      <BackLink href="/garage?list=1">Мой гараж</BackLink>
+    </section>
+  );
 }

@@ -5,19 +5,18 @@
 
 .sheet {
   position: relative;
-  width: min(100%, 472px);
+  width: min(100%, 464px);
   display: grid;
-  gap: 18px;
-  margin: -20px auto 0;
-  padding: 20px 16px max(24px, env(safe-area-inset-bottom));
-  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-  background: var(--canvas);
+  gap: 16px;
+  margin: 0 auto;
+  padding: 18px 16px max(28px, env(safe-area-inset-bottom));
 }
 
 .card {
   display: grid;
   min-width: 0;
-  gap: 18px;
+  gap: 16px;
+  border: 1px solid var(--divider);
   border-radius: var(--radius-card);
   padding: 18px;
   background: var(--surface);
@@ -26,7 +25,7 @@
 
 .card h2 {
   font-size: 18px;
-  font-weight: 720;
+  font-weight: 800;
   letter-spacing: -0.02em;
 }
 
@@ -45,13 +44,13 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 46px;
+  min-height: 48px;
   border: 0;
-  border-radius: var(--radius-control);
-  padding: 8px 14px;
+  border-radius: 16px;
+  padding: 8px 16px;
   background: var(--primary);
-  color: var(--surface);
-  font-weight: 700;
+  color: #fff;
+  font-weight: 740;
   text-align: center;
   cursor: pointer;
 }
@@ -81,7 +80,7 @@
   gap: 10px;
   color: var(--primary-ink);
   font-size: 14px;
-  font-weight: 640;
+  font-weight: 680;
 }
 
 .rowLink svg {
@@ -124,11 +123,191 @@
   margin-top: 1px;
 }
 
+/* Mobile-First Landing Hero */
+.landing {
+  min-height: 100svh;
+  display: grid;
+  align-items: center;
+  padding: max(20px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
+  background: var(--hero-bg);
+  color: var(--hero-ink);
+}
+
+.landingInner {
+  width: min(100%, 460px);
+  margin-inline: auto;
+  display: grid;
+  gap: 24px;
+}
+
+.landingTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.05rem;
+  font-weight: 840;
+  letter-spacing: -0.02em;
+}
+
+.brandMark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #fff;
+  box-shadow: 0 8px 20px rgb(37 99 235 / 40%);
+}
+
+.topLogin {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 10%);
+  color: #f8fafc;
+  font-size: 0.85rem;
+  font-weight: 720;
+}
+
+.topLogin:hover {
+  background: rgb(255 255 255 / 18%);
+}
+
+.landingHero {
+  display: grid;
+  gap: 12px;
+}
+
+.heroPill {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid rgb(96 165 250 / 32%);
+  border-radius: 999px;
+  background: rgb(59 130 246 / 20%);
+  color: #bfdbfe;
+  font-size: 0.76rem;
+  font-weight: 740;
+}
+
+.landingHero h1 {
+  font-size: clamp(1.85rem, 7vw, 2.35rem);
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.landingHero p {
+  color: #cbd5e1;
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+.featureList {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+}
+
+.featureItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 18px;
+  background: rgb(255 255 255 / 7%);
+}
+
+.featureIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 12px;
+  background: rgb(59 130 246 / 22%);
+  color: #60a5fa;
+}
+
+.featureIcon[data-tone='green'] {
+  background: rgb(16 185 129 / 22%);
+  color: #34d399;
+}
+
+.featureIcon[data-tone='amber'] {
+  background: rgb(245 158 11 / 22%);
+  color: #fbbf24;
+}
+
+.featureItem strong {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 760;
+}
+
+.featureItem p {
+  color: #cbd5e1;
+  font-size: 0.8rem;
+  margin-top: 2px;
+}
+
+.landingActions {
+  display: grid;
+  gap: 10px;
+}
+
+.landingPrimary,
+.landingSecondary {
+  display: inline-flex;
+  width: 100%;
+  min-height: 50px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 16px;
+  font-size: 0.95rem;
+  font-weight: 780;
+}
+
+.landingPrimary {
+  background: linear-gradient(135deg, #2563eb, #3b82f6);
+  color: #fff;
+  box-shadow: 0 12px 26px rgb(37 99 235 / 42%);
+}
+
+.landingPrimary:hover {
+  filter: brightness(1.06);
+}
+
+.landingSecondary {
+  border: 1px solid rgb(255 255 255 / 16%);
+  background: rgb(255 255 255 / 9%);
+  color: #dbeafe;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.landingSecondary:hover {
+  background: rgb(255 255 255 / 15%);
+}
+
 @media (min-width: 640px) {
   .sheet {
-    margin-top: -26px;
-    padding-top: 22px;
-    background: transparent;
+    padding-top: 28px;
   }
 
   .card {

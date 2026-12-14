@@ -1,5 +1,9 @@
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
+import { Suspense } from 'react';
+
+import { themeInitScript } from '@/shared/lib/theme';
+import { NavigationLoader } from '@/shared/ui/page-loader';
 
 import './globals.css';
 
@@ -15,8 +19,17 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="ru" className={inter.variable}>
-      <body>{children}</body>
+    // suppressHydrationWarning is needed solely because the pre-paint theme script sets data-theme on <html>.
+    <html lang="ru" className={inter.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body>
+        <Suspense fallback={null}>
+          <NavigationLoader />
+        </Suspense>
+        {children}
+      </body>
     </html>
   );
 }
