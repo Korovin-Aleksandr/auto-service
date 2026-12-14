@@ -111,8 +111,15 @@ export const mileageRecord = pgTable('mileage_records', {
     columns: [table.fuelRecordId, table.ownershipId, table.autoId, table.authorId],
     foreignColumns: [fuelRecord.id, fuelRecord.ownershipId, fuelRecord.autoId, fuelRecord.authorId],
   }).onDelete('cascade'),
-  index('mileage_history_idx').on(table.ownershipId, table.recordedAt, table.createdAt, table.id),
+  index('mileage_history_idx').on(
+    table.ownershipId,
+    table.recordedAt,
+    sql`(case ${table.source} when 'purchase' then 0 when 'sale' then 2 else 1 end)`,
+    table.createdAt,
+    table.id,
+  ),
   index('mileage_auto_created_idx').on(table.autoId, table.createdAt),
+  index('mileage_auto_manual_created_idx').on(table.autoId, table.createdAt).where(sql`${table.source} = 'manual'`),
   index('mileage_author_manual_created_idx').on(table.authorId, table.createdAt).where(sql`${table.source} = 'manual'`),
   uniqueIndex('mileage_ownership_boundary_key').on(table.ownershipId, table.source)
     .where(sql`${table.source} in ('purchase', 'sale')`),

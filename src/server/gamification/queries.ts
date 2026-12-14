@@ -26,6 +26,7 @@ import { autoTieredProgress, autoUniqueProgress, userUniqueProgress } from './ev
 import {
   getAutoGamificationMetrics,
   getUserGamificationMetrics,
+  type AutoDetailsForGamification,
   type AutoGamificationMetrics,
   type UserGamificationMetrics,
 } from './metrics';
@@ -286,10 +287,10 @@ function buildUserItems(
   return { items, unlockedCount, totalCount };
 }
 
-async function loadAutoGamificationData(autoId: string) {
+async function loadAutoGamificationData(autoId: string, preloadedAuto?: AutoDetailsForGamification) {
   const db = getDb();
   const [metrics, unlocks] = await Promise.all([
-    getAutoGamificationMetrics(db, autoId),
+    getAutoGamificationMetrics(db, autoId, preloadedAuto),
     db.select({
       code: autoAchievement.code,
       tier: autoAchievement.tier,
@@ -361,9 +362,13 @@ async function loadUserGamificationData(userId: string) {
   return { summary, items };
 }
 
-export async function getAutoGamificationSummary(userId: string, autoId: string): Promise<GamificationSummaryDto> {
-  await assertUserHasAutoAccess(userId, autoId);
-  const { summary } = await loadAutoGamificationData(autoId);
+export async function getAutoGamificationSummary(
+  userId: string,
+  autoId: string,
+  verifiedAuto?: AutoDetailsForGamification,
+): Promise<GamificationSummaryDto> {
+  if (!verifiedAuto) await assertUserHasAutoAccess(userId, autoId);
+  const { summary } = await loadAutoGamificationData(autoId, verifiedAuto);
   return summary;
 }
 
@@ -375,10 +380,11 @@ export async function getUserGamificationSummary(userId: string): Promise<Gamifi
 export async function getGamificationCollection(
   userId: string,
   autoId: string,
+  verifiedAuto?: AutoDetailsForGamification,
 ): Promise<GamificationCollectionDto> {
-  await assertUserHasAutoAccess(userId, autoId);
+  if (!verifiedAuto) await assertUserHasAutoAccess(userId, autoId);
   const [autoData, userData] = await Promise.all([
-    loadAutoGamificationData(autoId),
+    loadAutoGamificationData(autoId, verifiedAuto),
     loadUserGamificationData(userId),
   ]);
   return { auto: autoData, user: userData };

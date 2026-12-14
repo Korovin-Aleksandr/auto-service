@@ -78,7 +78,13 @@ export type AutoInput = z.input<typeof createAutoSchema>;
 export type EditAuto = z.output<typeof editAutoSchema>;
 export type CreateAuto = z.output<typeof createAutoSchema>;
 export type FinishOwnership = z.output<typeof finishOwnershipSchema>;
-export type ActiveAutoTarget = { id: string; ownershipId: string; isPrimary: boolean };
+export type ActiveAutoTarget = {
+  id: string;
+  ownershipId: string;
+  isPrimary: boolean;
+  label: string;
+  licensePlate: string;
+};
 
 export type CatalogItem = { id: string; name: string };
 export type CatalogModel = CatalogItem & { brandId: string };

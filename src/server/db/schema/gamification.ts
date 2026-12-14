@@ -24,6 +24,7 @@ export const autoAchievement = pgTable('auto_achievements', {
     sql`coalesce(${table.periodYear}, 0)`,
   ),
   index('auto_achievement_auto_unlocked_idx').on(table.autoId, table.unlockedAt),
+  index('auto_achievement_unlocked_by_idx').on(table.unlockedByUserId).where(sql`${table.unlockedByUserId} is not null`),
   check('auto_achievement_tier_check', sql`${table.tier} is null or ${table.tier} in ('bronze', 'silver', 'gold', 'platinum', 'diamond')`),
   check('auto_achievement_year_check', sql`${table.periodYear} is null or ${table.periodYear} between 2000 and 2100`),
   check('auto_achievement_xp_check', sql`${table.xpAwarded} > 0`),

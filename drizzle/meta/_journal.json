@@ -64,6 +64,13 @@
       "when": 1797234637193,
       "tag": "0008_gamification_and_license_plate",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797250644072,
+      "tag": "0009_performance_indexes",
+      "breakpoints": true
     }
   ]
 }

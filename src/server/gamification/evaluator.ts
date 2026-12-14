@@ -29,7 +29,6 @@ export function autoUniqueProgress(code: AutoUniqueAchievementCode, m: AutoGamif
     case 'first_event': return m.eventDays > 0 ? 1 : 0;
     case 'first_fuel': return m.fuelDays > 0 ? 1 : 0;
     case 'first_manual_expense': return m.manualExpenseDays > 0 ? 1 : 0;
-    case 'first_manual_mileage': return m.manualMileageDays > 0 ? 1 : 0;
     case 'all_four_sources': return m.sourcesUsedCount;
     case 'auto_in_details': return m.detailsFilledCount;
     case 'first_maintenance': return m.maintenanceDays > 0 ? 1 : 0;

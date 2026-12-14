@@ -8,7 +8,7 @@ export function RefreshSession() {
 
   useEffect(() => {
     const controller = new AbortController();
-    let nextCheck = Date.now() + 5 * 60_000;
+    let nextCheck = 0;
     let pending = false;
 
     async function checkSession() {
@@ -25,6 +25,8 @@ export function RefreshSession() {
         pending = false;
       }
     }
+
+    void checkSession();
 
     const options = { signal: controller.signal };
     document.addEventListener('visibilitychange', checkSession, options);

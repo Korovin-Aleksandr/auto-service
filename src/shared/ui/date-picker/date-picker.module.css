@@ -66,7 +66,8 @@
 }
 
 .dialog::backdrop {
-  background: rgb(20 29 41 / 52%);
+  background: var(--scrim);
+  backdrop-filter: blur(4px);
 }
 
 .header {
@@ -131,6 +132,6 @@
 .calendar .selected .dayButton,
 .calendar .selected .dayButton:hover {
   background: var(--primary);
-  color: var(--surface);
+  color: #fff;
   font-weight: 700;
 }

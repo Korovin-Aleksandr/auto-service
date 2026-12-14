@@ -9,9 +9,51 @@
 
 .form {
   padding: clamp(14px, 4vw, 22px);
+  border: 1px solid var(--divider);
   border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: var(--shadow-card);
+}
+
+.previewBanner {
+  display: grid;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #065f46, #047857);
+  color: #fff;
+}
+
+.previewLabel {
+  color: #d1fae5;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.previewGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  text-align: center;
+}
+
+.previewGrid > div {
+  display: grid;
+  gap: 2px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 12%);
+}
+
+.previewGrid strong {
+  font-size: 0.96rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+
+.previewGrid small {
+  color: #d1fae5;
+  font-size: 0.68rem;
 }
 
 .gradeField {
@@ -33,10 +75,7 @@
 .gradeOptions {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 3px;
-  padding: 3px;
-  border-radius: var(--radius-control);
-  background: var(--primary-soft);
+  gap: 5px;
 }
 
 .grade {
@@ -54,18 +93,23 @@
 
 .grade span {
   display: grid;
-  min-height: 44px;
+  min-height: 42px;
   place-items: center;
-  padding-inline: 3px;
-  border-radius: 9px;
+  padding-inline: 4px;
+  border: 1px solid var(--divider);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  color: var(--ink);
   font-size: 0.82rem;
-  font-weight: 650;
+  font-weight: 720;
   text-align: center;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
 .grade input:checked + span {
-  background: var(--primary);
-  color: white;
+  border-color: var(--accent-green);
+  background: var(--accent-green);
+  color: #fff;
 }
 
 .grade input:focus-visible + span {
@@ -160,7 +204,8 @@
 }
 
 .dialog::backdrop {
-  background: rgb(20 29 41 / 52%);
+  background: var(--scrim);
+  backdrop-filter: blur(4px);
 }
 
 @media (min-width: 540px) {

@@ -1,74 +1,85 @@
 .header {
-  padding: max(12px, env(safe-area-inset-top)) 16px 33px;
-  background: linear-gradient(160deg, var(--header) 35%, var(--header-deep));
-  color: var(--on-header);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: max(10px, env(safe-area-inset-top)) 16px 10px;
+  border-bottom: 1px solid var(--divider);
+  background: var(--header-glass);
+  color: var(--ink);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
 .bar,
 .wide {
   max-width: 440px;
   margin-inline: auto;
-  display: grid;
-  min-height: 54px;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  display: flex;
+  min-height: 40px;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .wide {
   max-width: 720px;
 }
 
-.bar[data-leading="false"],
-.wide[data-leading="false"] {
-  grid-template-columns: minmax(0, 1fr) 44px;
-}
-
-.wide[data-leading="true"][data-action="false"] {
-  grid-template-columns: 44px minmax(0, 1fr);
+.leading {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
 }
 
 .action {
-  grid-column: -2 / -1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
 }
 
 .title {
-  font-size: clamp(17px, 4.4vw, 22px);
-  font-weight: 720;
-  line-height: 1.22;
-  text-align: center;
-  letter-spacing: -.025em;
-}
-
-.wide .title {
-  font-size: clamp(20px, 5vw, 27px);
-  text-align: start;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(17px, 4.3vw, 20px);
+  font-weight: 780;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
 }
 
 .back,
 .mark {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-control);
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
 }
 
-.mark {
-  background: rgb(255 255 255 / 9%);
+.back {
+  border: 1px solid var(--divider);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-card);
+  transition: transform 0.14s ease, background-color 0.14s ease;
 }
 
 .back:hover {
-  background: rgb(255 255 255 / 12%);
+  background: var(--surface-subtle);
 }
 
-.header :focus-visible {
-  outline-color: var(--on-header);
+.back:active {
+  transform: scale(0.95);
 }
 
-@media (min-width: 640px) {
-  .header {
-    padding-top: 21px;
-    padding-bottom: 42px;
-  }
+.mark {
+  border-radius: 12px;
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 4px 12px rgb(37 99 235 / 28%);
 }

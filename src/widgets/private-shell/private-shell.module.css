@@ -16,7 +16,7 @@
   grid-template-columns: minmax(16px, 1fr) minmax(0, 720px) minmax(16px, 1fr);
   align-content: start;
   gap: 14px 0;
-  padding: 16px 0 24px;
+  padding: 14px 0 28px;
   background: var(--canvas);
 }
 
@@ -27,32 +27,47 @@
 
 .content > header {
   grid-column: 1 / -1;
-  margin-top: -16px;
-  padding-bottom: 17px;
+  margin-top: -14px;
 }
 
-.privateShell > header ~ .content {
-  width: min(100%, 752px);
-  margin: -20px auto 0;
-  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+.privateShell:has(> [data-viewport-lock='true']) {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
+.privateShell:has(> [data-viewport-lock='true']) .content {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  align-content: stretch;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px 0;
+  padding: 0 0 10px;
+}
+
+.privateShell:has(> [data-viewport-lock='true']) .content > header {
+  margin-top: 0;
 }
 
 .tabs {
-  --tab-height: 52px;
-  --tabs-padding-bottom: max(5px, env(safe-area-inset-bottom));
-  --modal-bottom: calc(var(--tab-height) + 6px + var(--tabs-padding-bottom));
+  --tab-height: 54px;
+  --tabs-padding-bottom: max(8px, env(safe-area-inset-bottom));
+  --modal-bottom: calc(var(--tab-height) + 10px + var(--tabs-padding-bottom));
   position: sticky;
   bottom: 0;
-  z-index: 1;
+  z-index: 25;
   display: grid;
   width: 100%;
-  grid-template-columns: repeat(2, minmax(0, 84px)) 52px repeat(2, minmax(0, 84px));
+  grid-template-columns: repeat(2, minmax(0, 88px)) 58px repeat(2, minmax(0, 88px));
   justify-content: center;
   align-items: center;
-  gap: clamp(4px, 2vw, 16px);
+  gap: clamp(2px, 1.5vw, 14px);
   border-top: 1px solid var(--divider);
-  padding: 5px 8px var(--tabs-padding-bottom);
-  background: var(--surface);
+  padding: 6px 8px var(--tabs-padding-bottom);
+  background: var(--tabbar-glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
 .tab {
@@ -60,46 +75,72 @@
   min-height: var(--tab-height);
   justify-items: center;
   align-content: center;
-  gap: 2px;
+  gap: 3px;
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: 14px;
   background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 620;
+  color: var(--muted-soft);
+  font-size: 11px;
+  font-weight: 600;
+  transition: color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
 }
 
-.tab:not(:disabled):hover,
+.tab:active {
+  transform: scale(0.95);
+}
+
+.tab:not(:disabled):hover {
+  color: var(--ink);
+}
+
 .tab[aria-current] {
-  background: var(--primary-soft);
-  color: var(--primary-ink);
+  color: var(--primary);
+  font-weight: 740;
 }
 
 .tab:disabled {
-  opacity: 0.75;
+  opacity: 0.6;
 }
 
 .addEvent {
   display: grid;
   place-items: center;
   justify-self: center;
-  width: 46px;
-  height: 46px;
+  width: 50px;
+  height: 50px;
+  margin-top: -14px;
   border: 0;
-  border-radius: 50%;
-  background: var(--primary);
-  color: white;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #fff;
+  box-shadow: var(--shadow-float);
   cursor: pointer;
+  transition: transform 0.14s ease, filter 0.14s ease;
 }
 
 .addEvent:hover {
-  background: var(--primary-hover);
+  filter: brightness(1.06);
+}
+
+.addEvent:active {
+  transform: scale(0.93);
 }
 
 .addEvent:disabled {
-  background: var(--surface-subtle);
-  color: var(--muted);
+  background: var(--surface-3);
+  color: var(--muted-soft);
+  box-shadow: none;
   cursor: default;
+}
+
+.sheetSubtitle {
+  margin: -6px 0 12px;
+  color: var(--muted-soft);
+  font-size: 0.82rem;
+}
+
+.sheetSubtitle strong {
+  color: var(--ink);
 }
 
 .recordOptions {
@@ -113,18 +154,40 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  padding: 9px;
-  border-radius: var(--radius-control);
+  padding: 11px 12px;
+  border: 1px solid var(--divider);
+  border-radius: 16px;
   background: var(--surface-subtle);
+  transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
 }
 
 .recordOption:hover {
+  border-color: var(--primary);
   background: var(--primary-soft);
 }
 
-.recordOption small {
-  display: block;
-  color: var(--muted);
+.recordOption:active {
+  transform: scale(0.985);
+}
+
+.recordCopy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.recordCopy strong {
+  font-size: 0.92rem;
+  font-weight: 750;
+}
+
+.recordCopy small {
+  color: var(--muted-soft);
+  font-size: 0.78rem;
+}
+
+.recordChevron {
+  color: var(--muted-soft);
 }
 
 .recordIcon {
@@ -132,7 +195,7 @@
   place-items: center;
   width: 42px;
   height: 42px;
-  border-radius: var(--radius-control);
+  border-radius: 13px;
   background: var(--primary-soft);
   color: var(--primary-ink);
 }
@@ -145,4 +208,9 @@
 .recordIcon[data-tone='amber'] {
   background: var(--amber-soft);
   color: var(--amber-ink);
+}
+
+.recordIcon[data-tone='indigo'] {
+  background: var(--indigo-soft);
+  color: var(--indigo-ink);
 }

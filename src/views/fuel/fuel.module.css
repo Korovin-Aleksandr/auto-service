@@ -46,7 +46,8 @@
 }
 
 .panel {
-  padding: clamp(12px, 3.4vw, 18px);
+  padding: clamp(14px, 3.4vw, 18px);
+  border: 1px solid var(--divider);
   border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: var(--shadow-card);

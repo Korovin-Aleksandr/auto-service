@@ -1,4 +1,4 @@
-import { AlertTriangle, CalendarDays, ChevronRight, Coins, Fuel, Plus } from 'lucide-react';
+import { AlertTriangle, CalendarDays, ChevronRight, Coins, Fuel } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -80,15 +80,10 @@ export function StatisticsHistoryList({ auto, filters, history }: StatisticsHist
   const href = (page: number) => statisticsUrl(auto.id, auto.ownershipId, { ...filters, page: page > 1 ? page : undefined });
   const returnTo = href(filters.page) + '#history';
   const rows = historyRows(auto, history, returnTo);
-  const canAddMileage = history.tab === 'mileage' && auto.status === 'active';
-
 
   return <section className={styles.panel} id="history">
     <div className={styles.heading}>
       <h2>{titles[history.tab]}</h2>
-      {canAddMileage && <Link className={styles.historyAction} href={withQueryParam(mileageUrl(auto.id, auto.ownershipId) + '&new=1', 'returnTo', returnTo)}>
-        <Plus size={16} aria-hidden="true" /> Добавить показание
-      </Link>}
     </div>
     {rows.length ? <ul className={styles.history}>{rows}</ul> : <p className={styles.muted}>
       {filters.page === 1 ? 'За выбранный период записей нет.' : 'На этой странице записей нет.'}

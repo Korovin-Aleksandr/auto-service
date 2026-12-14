@@ -44,7 +44,7 @@ export type UserGamificationMetrics = {
   serviceDays: number;
 };
 
-function countFilledOptionalDetails(row: {
+export type AutoDetailsForGamification = {
   productionYear: number | null;
   bodyType: string | null;
   transmission: string | null;
@@ -54,7 +54,9 @@ function countFilledOptionalDetails(row: {
   horsepower: number | null;
   generation: string | null;
   engineCode: string | null;
-}): number {
+};
+
+function countFilledOptionalDetails(row: AutoDetailsForGamification): number {
   const baseFields = [row.productionYear, row.bodyType, row.transmission, row.driveType, row.color];
   const baseCount = baseFields.filter((v) => v !== null && String(v).trim() !== '').length;
   const hasTechnical = [row.engineVolume, row.horsepower, row.generation, row.engineCode]
@@ -73,19 +75,134 @@ function groupMonthsByYear(months: readonly string[]): Record<number, number> {
   return counts;
 }
 
-export async function getAutoGamificationMetrics(db: DbExecutor, autoId: string): Promise<AutoGamificationMetrics> {
-  const [autoRow] = await db.select({
-    id: auto.id,
-    productionYear: auto.productionYear,
-    bodyType: auto.bodyType,
-    transmission: auto.transmission,
-    driveType: auto.driveType,
-    color: auto.color,
-    engineVolume: auto.engineVolume,
-    horsepower: auto.horsepower,
-    generation: auto.generation,
-    engineCode: auto.engineCode,
-  }).from(auto).where(eq(auto.id, autoId));
+export async function getAutoGamificationMetrics(
+  db: DbExecutor,
+  autoId: string,
+  preloadedAuto?: AutoDetailsForGamification,
+): Promise<AutoGamificationMetrics> {
+  const statsQuery = db.execute<{
+    event_days: number;
+    fuel_days: number;
+    manual_expense_days: number;
+    manual_mileage_days: number;
+    active_days: number;
+    odometer_months: number;
+    maintenance_days: number;
+    has_self_service: boolean;
+    detailed_event_days: number;
+    distinct_categories_excl_other: number;
+    has_fuel_calculation: boolean;
+    has_cost_per_km: boolean;
+    active_months: string[] | null;
+  }>(sql`
+    WITH
+      ev AS (
+        SELECT
+          e.category_id,
+          e.execution_type,
+          to_char(e.created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD') AS day,
+          to_char(e.created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM') AS month,
+          EXISTS(SELECT 1 FROM event_items i WHERE i.event_id = e.id) AS has_items
+        FROM auto_events e
+        WHERE e.auto_id = ${autoId}
+      ),
+      ev_agg AS (
+        SELECT
+          count(DISTINCT day)::int AS event_days,
+          count(DISTINCT day) FILTER (WHERE category_id = 'maintenance')::int AS maintenance_days,
+          coalesce(bool_or(execution_type = 'self'), false) AS has_self_service,
+          count(DISTINCT day) FILTER (WHERE has_items)::int AS detailed_event_days,
+          count(DISTINCT category_id) FILTER (WHERE category_id <> 'other')::int AS distinct_categories_excl_other
+        FROM ev
+      ),
+      fl AS (
+        SELECT
+          distance_km,
+          to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD') AS day,
+          to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM') AS month
+        FROM fuel_records
+        WHERE auto_id = ${autoId}
+      ),
+      fl_agg AS (
+        SELECT
+          count(DISTINCT day)::int AS fuel_days,
+          coalesce(bool_or(distance_km > 0), false) AS has_fuel_calculation
+        FROM fl
+      ),
+      ex_manual AS (
+        SELECT
+          to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD') AS day,
+          to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM') AS month
+        FROM expenses
+        WHERE auto_id = ${autoId} AND source = 'manual'
+      ),
+      ml AS (
+        SELECT
+          source,
+          mileage,
+          to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD') AS day,
+          to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM') AS month
+        FROM mileage_records
+        WHERE auto_id = ${autoId}
+      ),
+      ml_agg AS (
+        SELECT
+          count(DISTINCT day) FILTER (WHERE source = 'manual')::int AS manual_mileage_days,
+          count(DISTINCT month) FILTER (WHERE source IN ('manual', 'event', 'fuel'))::int AS odometer_months,
+          (count(*) >= 2 AND coalesce(max(mileage) - min(mileage), 0) > 0) AS has_mileage_span
+        FROM ml
+      ),
+      independent_activity AS (
+        SELECT day, month FROM ev
+        UNION ALL
+        SELECT day, month FROM fl
+        UNION ALL
+        SELECT day, month FROM ex_manual
+        UNION ALL
+        SELECT day, month FROM ml WHERE source = 'manual'
+      ),
+      act_agg AS (
+        SELECT
+          count(DISTINCT day)::int AS active_days,
+          array_agg(DISTINCT month ORDER BY month) AS active_months
+        FROM independent_activity
+      )
+    SELECT
+      ev_agg.event_days,
+      fl_agg.fuel_days,
+      (SELECT count(DISTINCT day)::int FROM ex_manual) AS manual_expense_days,
+      ml_agg.manual_mileage_days,
+      act_agg.active_days,
+      act_agg.active_months,
+      ml_agg.odometer_months,
+      ev_agg.maintenance_days,
+      ev_agg.has_self_service,
+      ev_agg.detailed_event_days,
+      ev_agg.distinct_categories_excl_other,
+      fl_agg.has_fuel_calculation,
+      (
+        ml_agg.has_mileage_span
+        AND EXISTS(SELECT 1 FROM expenses WHERE auto_id = ${autoId} AND amount > 0)
+      ) AS has_cost_per_km
+    FROM ev_agg, fl_agg, ml_agg, act_agg
+  `);
+
+  const [autoRow, statsResult] = await Promise.all([
+    preloadedAuto !== undefined
+      ? Promise.resolve(preloadedAuto)
+      : db.select({
+        productionYear: auto.productionYear,
+        bodyType: auto.bodyType,
+        transmission: auto.transmission,
+        driveType: auto.driveType,
+        color: auto.color,
+        engineVolume: auto.engineVolume,
+        horsepower: auto.horsepower,
+        generation: auto.generation,
+        engineCode: auto.engineCode,
+      }).from(auto).where(eq(auto.id, autoId)).then(([row]) => row),
+    statsQuery,
+  ]);
 
   if (!autoRow) {
     return {
@@ -110,82 +227,13 @@ export async function getAutoGamificationMetrics(db: DbExecutor, autoId: string)
     };
   }
 
-  const statsResult = await db.execute<{
-    event_days: number;
-    fuel_days: number;
-    manual_expense_days: number;
-    manual_mileage_days: number;
-    active_days: number;
-    odometer_months: number;
-    maintenance_days: number;
-    has_self_service: boolean;
-    detailed_event_days: number;
-    distinct_categories_excl_other: number;
-    has_fuel_calculation: boolean;
-    has_cost_per_km: boolean;
-    active_months: string[] | null;
-  }>(sql`
-    WITH independent_activity AS (
-      SELECT to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD') AS day,
-             to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM') AS month,
-             'event'::text AS src
-      FROM auto_events WHERE auto_id = ${autoId}
-      UNION ALL
-      SELECT to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'),
-             to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM'),
-             'fuel'::text
-      FROM fuel_records WHERE auto_id = ${autoId}
-      UNION ALL
-      SELECT to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'),
-             to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM'),
-             'expense'::text
-      FROM expenses WHERE auto_id = ${autoId} AND source = 'manual'
-      UNION ALL
-      SELECT to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'),
-             to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM'),
-             'mileage'::text
-      FROM mileage_records WHERE auto_id = ${autoId} AND source = 'manual'
-    )
-    SELECT
-      (SELECT count(DISTINCT day)::int FROM independent_activity WHERE src = 'event') AS event_days,
-      (SELECT count(DISTINCT day)::int FROM independent_activity WHERE src = 'fuel') AS fuel_days,
-      (SELECT count(DISTINCT day)::int FROM independent_activity WHERE src = 'expense') AS manual_expense_days,
-      (SELECT count(DISTINCT day)::int FROM independent_activity WHERE src = 'mileage') AS manual_mileage_days,
-      (SELECT count(DISTINCT day)::int FROM independent_activity) AS active_days,
-      (SELECT array_agg(DISTINCT month ORDER BY month) FROM independent_activity) AS active_months,
-      (SELECT count(DISTINCT to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM'))::int
-       FROM mileage_records
-       WHERE auto_id = ${autoId} AND source IN ('manual', 'event', 'fuel')) AS odometer_months,
-      (SELECT count(DISTINCT to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'))::int
-       FROM auto_events
-       WHERE auto_id = ${autoId} AND category_id = 'maintenance') AS maintenance_days,
-      EXISTS(
-        SELECT 1 FROM auto_events WHERE auto_id = ${autoId} AND execution_type = 'self'
-      ) AS has_self_service,
-      (SELECT count(DISTINCT to_char(e.created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'))::int
-       FROM auto_events e
-       WHERE e.auto_id = ${autoId}
-         AND EXISTS(SELECT 1 FROM event_items i WHERE i.event_id = e.id)) AS detailed_event_days,
-      (SELECT count(DISTINCT category_id)::int
-       FROM auto_events
-       WHERE auto_id = ${autoId} AND category_id <> 'other') AS distinct_categories_excl_other,
-      EXISTS(
-        SELECT 1 FROM fuel_records WHERE auto_id = ${autoId} AND distance_km > 0
-      ) AS has_fuel_calculation,
-      (
-        (SELECT count(*) >= 2 AND coalesce(max(mileage) - min(mileage), 0) > 0
-         FROM mileage_records WHERE auto_id = ${autoId})
-        AND EXISTS(SELECT 1 FROM expenses WHERE auto_id = ${autoId} AND amount > 0)
-      ) AS has_cost_per_km
-  `);
-
   const row = statsResult.rows[0];
   const activeMonths = Array.isArray(row?.active_months) ? row.active_months : [];
   const eventDays = Number(row?.event_days ?? 0);
   const fuelDays = Number(row?.fuel_days ?? 0);
   const manualExpenseDays = Number(row?.manual_expense_days ?? 0);
   const manualMileageDays = Number(row?.manual_mileage_days ?? 0);
-  const sourcesUsedCount = [eventDays > 0, fuelDays > 0, manualExpenseDays > 0, manualMileageDays > 0]
+  const sourcesUsedCount = [eventDays > 0, fuelDays > 0, manualExpenseDays > 0]
     .filter(Boolean).length;
 
   return {
@@ -223,51 +271,72 @@ export async function getUserGamificationMetrics(db: DbExecutor, userId: string)
     active_months: string[] | null;
     service_days: number;
   }>(sql`
-    WITH user_activity AS (
-      SELECT auto_id,
-             to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD') AS day,
-             to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM') AS month,
-             'event'::text AS src
-      FROM auto_events WHERE author_id = ${userId}
-      UNION ALL
-      SELECT auto_id,
-             to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'),
-             to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM'),
-             'fuel'::text
-      FROM fuel_records WHERE author_id = ${userId}
-      UNION ALL
-      SELECT auto_id,
-             to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'),
-             to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM'),
-             'expense'::text
-      FROM expenses WHERE author_id = ${userId} AND source = 'manual'
-      UNION ALL
-      SELECT auto_id,
-             to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'),
-             to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM'),
-             'mileage'::text
-      FROM mileage_records WHERE author_id = ${userId} AND source = 'manual'
-    ),
-    per_auto AS (
-      SELECT auto_id,
-             count(DISTINCT day)::int AS days_count,
-             count(DISTINCT month)::int AS months_count
-      FROM user_activity
-      GROUP BY auto_id
-    )
+    WITH
+      ev AS (
+        SELECT
+          auto_id,
+          category_id,
+          to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD') AS day,
+          to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM') AS month
+        FROM auto_events
+        WHERE author_id = ${userId}
+      ),
+      user_activity AS (
+        SELECT auto_id, day, month, 'event'::text AS src FROM ev
+        UNION ALL
+        SELECT auto_id,
+               to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'),
+               to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM'),
+               'fuel'::text
+        FROM fuel_records WHERE author_id = ${userId}
+        UNION ALL
+        SELECT auto_id,
+               to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'),
+               to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM'),
+               'expense'::text
+        FROM expenses WHERE author_id = ${userId} AND source = 'manual'
+        UNION ALL
+        SELECT auto_id,
+               to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'),
+               to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM'),
+               'mileage'::text
+        FROM mileage_records WHERE author_id = ${userId} AND source = 'manual'
+      ),
+      per_auto AS (
+        SELECT auto_id,
+               count(DISTINCT day)::int AS days_count,
+               count(DISTINCT month)::int AS months_count
+        FROM user_activity
+        GROUP BY auto_id
+      ),
+      per_auto_agg AS (
+        SELECT
+          count(*) FILTER (WHERE days_count >= 3)::int AS active_autos_with_3_days,
+          coalesce(max(months_count), 0)::int AS max_active_months_single_auto
+        FROM per_auto
+      ),
+      act_agg AS (
+        SELECT
+          coalesce(bool_or(src = 'event'), false) AS has_event,
+          coalesce(bool_or(src = 'fuel'), false) AS has_fuel,
+          coalesce(bool_or(src = 'expense'), false) AS has_manual_expense,
+          coalesce(bool_or(src = 'mileage'), false) AS has_manual_mileage,
+          count(DISTINCT day)::int AS active_days,
+          array_agg(DISTINCT month ORDER BY month) AS active_months
+        FROM user_activity
+      )
     SELECT
       (SELECT count(DISTINCT auto_id)::int FROM auto_ownerships WHERE user_id = ${userId}) AS auto_count,
-      (SELECT count(*)::int FROM per_auto WHERE days_count >= 3) AS active_autos_with_3_days,
-      (SELECT coalesce(max(months_count), 0)::int FROM per_auto) AS max_active_months_single_auto,
-      EXISTS(SELECT 1 FROM user_activity WHERE src = 'event') AS has_event,
-      EXISTS(SELECT 1 FROM user_activity WHERE src = 'fuel') AS has_fuel,
-      EXISTS(SELECT 1 FROM user_activity WHERE src = 'expense') AS has_manual_expense,
-      EXISTS(SELECT 1 FROM user_activity WHERE src = 'mileage') AS has_manual_mileage,
-      (SELECT count(DISTINCT day)::int FROM user_activity) AS active_days,
-      (SELECT array_agg(DISTINCT month ORDER BY month) FROM user_activity) AS active_months,
-      (SELECT count(DISTINCT to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'))::int
-       FROM auto_events
-       WHERE author_id = ${userId} AND category_id = 'maintenance') AS service_days
+      per_auto_agg.active_autos_with_3_days,
+      per_auto_agg.max_active_months_single_auto,
+      act_agg.has_event,
+      act_agg.has_fuel,
+      act_agg.has_manual_expense,
+      act_agg.has_manual_mileage,
+      act_agg.active_days,
+      act_agg.active_months,
+      (SELECT count(DISTINCT day)::int FROM ev WHERE category_id = 'maintenance') AS service_days
+    FROM per_auto_agg, act_agg
   `);
 
   const row = statsResult.rows[0];
@@ -276,7 +345,7 @@ export async function getUserGamificationMetrics(db: DbExecutor, userId: string)
   const hasFuel = Boolean(row?.has_fuel);
   const hasManualExpense = Boolean(row?.has_manual_expense);
   const hasManualMileage = Boolean(row?.has_manual_mileage);
-  const sourcesUsedCount = [hasEvent, hasFuel, hasManualExpense, hasManualMileage].filter(Boolean).length;
+  const sourcesUsedCount = [hasEvent, hasFuel, hasManualExpense].filter(Boolean).length;
 
   return {
     autoCount: Number(row?.auto_count ?? 0),

@@ -85,6 +85,9 @@ export const autoOwnership = pgTable('auto_ownerships', {
   uniqueIndex('auto_ownership_active_license_plate_key').on(table.licensePlate).where(sql`${table.status} = 'active'`),
   uniqueIndex('auto_ownership_primary_user_key').on(table.userId).where(sql`${table.isPrimary}`),
   index('auto_ownership_user_auto_idx').on(table.userId, table.autoId),
+  index('auto_ownership_user_active_idx')
+    .on(table.userId, table.isPrimary.desc(), table.startedAt.desc(), table.createdAt.desc())
+    .where(sql`${table.status} = 'active'`),
   index('auto_ownership_auto_idx').on(table.autoId),
   index('auto_ownership_cover_image_idx').on(table.coverImageId),
   check('auto_ownership_status_check', sql`
@@ -113,6 +116,7 @@ export const autoLicensePlateHistory = pgTable('auto_license_plate_history', {
     foreignColumns: [autoOwnership.id, autoOwnership.autoId, autoOwnership.userId],
   }).onDelete('cascade'),
   uniqueIndex('auto_license_plate_history_active_key').on(table.ownershipId).where(sql`${table.effectiveTo} is null`),
+  index('auto_license_plate_history_ownership_idx').on(table.ownershipId),
   index('auto_license_plate_history_auto_idx').on(table.autoId, table.effectiveFrom),
   check('auto_license_plate_history_format', sql`${table.licensePlate} ~ '^[ABEKMHOPCTYX][0-9]{3}[ABEKMHOPCTYX]{2}[0-9]{2,3}$'`),
   check('auto_license_plate_history_range', sql`${table.effectiveTo} is null or ${table.effectiveTo} >= ${table.effectiveFrom}`),

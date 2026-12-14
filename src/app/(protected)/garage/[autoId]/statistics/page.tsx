@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 
 import { statisticsFiltersSchema, type StatisticsFilters } from '@/entities/analytics';
 import { getAutoStatistics } from '@/server/analytics/analytics';
+import { listActiveAutoTargets } from '@/server/garage/autos';
 import { PageLoader } from '@/shared/ui/page-loader';
 import { StatisticsScreen } from '@/views/statistics';
 
@@ -21,11 +22,22 @@ async function StatisticsContent({ params, searchParams }: PageProps<'/garage/[a
     tab: statisticsFiltersSchema.shape.tab.safeParse(search.tab).data ?? 'expenses',
     page: 1,
   };
-  const data = await getAutoStatistics(scope, filters, undefined, {
-    startedAt: item.startedAt,
-    endedAt: item.endedAt,
-  });
-  return <StatisticsScreen auto={item} periods={periods} {...{ data, filters }} filterError={!parsed.success} />;
+  const [data, activeAutos] = await Promise.all([
+    getAutoStatistics(scope, filters, undefined, {
+      startedAt: item.startedAt,
+      endedAt: item.endedAt,
+    }),
+    listActiveAutoTargets(scope.userId),
+  ]);
+  return (
+    <StatisticsScreen
+      auto={item}
+      periods={periods}
+      activeAutos={activeAutos}
+      {...{ data, filters }}
+      filterError={!parsed.success}
+    />
+  );
 }
 
 export default function StatisticsPage(props: PageProps<'/garage/[autoId]/statistics'>) {

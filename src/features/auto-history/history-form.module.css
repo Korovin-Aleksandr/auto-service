@@ -8,7 +8,8 @@
 }
 
 .form {
-  padding: 14px;
+  padding: 15px;
+  border: 1px solid var(--divider);
   border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: var(--shadow-card);
@@ -50,9 +51,9 @@
 }
 
 .section {
+  border: 1px solid var(--divider);
   border-radius: var(--radius-control);
   background: var(--surface-subtle);
-  box-shadow: 0 1px 5px rgb(22 38 63 / 9%);
 }
 
 .summary {
@@ -193,7 +194,8 @@
 }
 
 .dialog::backdrop {
-  background: rgb(20 29 41 / 52%);
+  background: var(--scrim);
+  backdrop-filter: blur(4px);
 }
 
 @media (min-width: 640px) {

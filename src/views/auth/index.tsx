@@ -1,4 +1,14 @@
-import { ArrowRight, ChevronRight, CircleAlert, CircleCheck } from 'lucide-react';
+import {
+  ArrowRight,
+  CarFront,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  Fuel,
+  NotebookText,
+  Sparkles,
+  Trophy,
+} from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -32,14 +42,74 @@ function AuthLink({ href, children }: { href: string; children: ReactNode }) {
 }
 
 export function LandingScreen() {
+  const highlights = [
+    {
+      icon: NotebookText,
+      tone: 'blue',
+      title: 'Единый бортжурнал',
+      description: 'ТО, ремонты, заправки, расходы, чеки и запчасти по месяцам',
+    },
+    {
+      icon: Fuel,
+      tone: 'green',
+      title: 'Расход с первой заправки',
+      description: 'Расчётный расход л/100 км, цена километра и графики трат',
+    },
+    {
+      icon: Trophy,
+      tone: 'amber',
+      title: 'Уровни и достижения',
+      description: 'Понятный прогресс автомобиля и личный опыт владельца',
+    },
+  ] as const;
+
   return (
-    <AuthScreen title="Цифровой гараж">
-      <p className={styles.intro}>Храните историю автомобиля, записи об обслуживании и расходы в одном месте.</p>
-      <Link href="/login" className={styles.action}>Войти <ArrowRight size={18} aria-hidden="true" /></Link>
-      <div className={styles.links}>
-        <AuthLink href="/register">Зарегистрироваться</AuthLink>
+    <main className={styles.landing}>
+      <div className={styles.landingInner}>
+        <header className={styles.landingTop}>
+          <div className={styles.brand}>
+            <span className={styles.brandMark} aria-hidden="true"><CarFront size={20} /></span>
+            <span>Auto-service</span>
+          </div>
+          <Link href="/login" className={styles.topLogin}>Войти</Link>
+        </header>
+
+        <section className={styles.landingHero}>
+          <span className={styles.heroPill}>
+            <Sparkles size={13} aria-hidden="true" />
+            Цифровая биография вашего авто
+          </span>
+          <h1>Вся история машины в одном карманном гараже</h1>
+          <p>
+            Фиксируйте обслуживание, заправки, пробег и бюджет, отслеживайте реальную стоимость владения и развивайте историю автомобиля.
+          </p>
+        </section>
+
+        <ul className={styles.featureList}>
+          {highlights.map(({ icon: Icon, tone, title, description }) => (
+            <li key={title} className={styles.featureItem}>
+              <span className={styles.featureIcon} data-tone={tone} aria-hidden="true">
+                <Icon size={18} />
+              </span>
+              <div>
+                <strong>{title}</strong>
+                <p>{description}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <div className={styles.landingActions}>
+          <Link href="/register" className={styles.landingPrimary}>
+            Создать гараж бесплатно
+            <ArrowRight size={18} aria-hidden="true" />
+          </Link>
+          <Link href="/login" className={styles.landingSecondary}>
+            Уже есть аккаунт — войти
+          </Link>
+        </div>
       </div>
-    </AuthScreen>
+    </main>
   );
 }
 

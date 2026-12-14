@@ -32,6 +32,15 @@ type FuelFormProps = {
 };
 
 const savedRecordSchema = z.object({ record: z.object({ id: z.uuid() }) });
+const previewMoney = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+const previewRate = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const previewCons = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+function parseDecimalDraft(value: string | undefined) {
+  if (!value) return null;
+  const parsed = Number(value.trim().replace(',', '.'));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
 
 export function FuelForm({
   historyApi, detailUrl, today, startedAt, initialTime, showGasolineGrades, record, extraSection, hasExtraChanges = false,
@@ -59,10 +68,20 @@ export function FuelForm({
       distanceKm: record?.distanceKm?.replace('.', ',') ?? '',
     },
   });
-  const [date, time] = useWatch({ control, name: ['date', 'time'] });
+  const [date, time, watchedLiters, watchedPrice, watchedDistance] = useWatch({
+    control,
+    name: ['date', 'time', 'liters', 'pricePerLiter', 'distanceKm'],
+  });
   const warning = pendingMileage === date + 'T' + time;
   const busy = formState.isSubmitting || leaving;
   const errors = formState.errors;
+
+  const litersNum = parseDecimalDraft(watchedLiters);
+  const priceNum = parseDecimalDraft(watchedPrice);
+  const distanceNum = parseDecimalDraft(watchedDistance);
+  const previewPayment = litersNum && priceNum ? litersNum * priceNum : null;
+  const previewConsumption = litersNum && distanceNum ? (litersNum * 100) / distanceNum : null;
+  const previewCostPerKm = previewPayment && distanceNum ? previewPayment / distanceNum : null;
 
   async function save(values: FuelValues, confirmMileage = false) {
     if (submitting.current) return;
@@ -126,6 +145,23 @@ export function FuelForm({
   }
 
   return <form className={styles.form} noValidate onSubmit={submitForm}>
+    <div className={styles.previewBanner} aria-live="polite">
+      <div className={styles.previewLabel}>Расчёт по этой заправке (предварительный)</div>
+      <div className={styles.previewGrid}>
+        <div>
+          <strong>{previewPayment !== null ? `${previewMoney.format(Math.round(previewPayment))} ₽` : '—'}</strong>
+          <small>Оплата</small>
+        </div>
+        <div>
+          <strong>{previewConsumption !== null ? `${previewCons.format(previewConsumption)} л` : '—'}</strong>
+          <small>Расчёт./100 км</small>
+        </div>
+        <div>
+          <strong>{previewCostPerKm !== null ? `${previewRate.format(previewCostPerKm)} ₽` : '—'}</strong>
+          <small>Цена 1 км</small>
+        </div>
+      </div>
+    </div>
     <div className={styles.fields}>
       <Controller control={control} name="date" render={({ field, fieldState }) => (
         <Field label="Дата заправки" error={fieldState.error?.message}>

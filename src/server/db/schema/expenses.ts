@@ -34,6 +34,7 @@ export const expense = pgTable('expenses', {
   }).onDelete('cascade'),
   unique('expense_context_key').on(table.id, table.ownershipId, table.autoId, table.authorId),
   index('expense_ownership_date_idx').on(table.ownershipId, table.expenseDate, table.createdAt, table.id),
+  index('expense_auto_positive_idx').on(table.autoId).where(sql`${table.amount} > 0`),
   index('expense_auto_manual_created_idx').on(table.autoId, table.createdAt).where(sql`${table.source} = 'manual'`),
   index('expense_author_manual_created_idx').on(table.authorId, table.createdAt).where(sql`${table.source} = 'manual'`),
   check('expense_title_check', sql`length(btrim(${table.title})) > 0`),

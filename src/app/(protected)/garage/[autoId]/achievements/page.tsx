@@ -9,7 +9,7 @@ import { loadHistoryAuto } from '../history-access';
 async function AchievementsContent({ params, searchParams }: PageProps<'/garage/[autoId]/achievements'>) {
   const [{ autoId }, { ownershipId, tab }] = await Promise.all([params, searchParams]);
   const { item, scope } = await loadHistoryAuto(autoId, ownershipId);
-  const collection = await getGamificationCollection(scope.userId, scope.autoId);
+  const collection = await getGamificationCollection(scope.userId, scope.autoId, item);
   const initialTab = tab === 'user' ? 'user' : 'auto';
   return <AchievementsScreen item={item} collection={collection} initialTab={initialTab} />;
 }

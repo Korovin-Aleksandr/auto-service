@@ -15,13 +15,17 @@ type ReadingOrder = {
   createdAt: Date;
 };
 
-const sourceOrder = sql`case ${mileageRecord.source} when 'purchase' then 0 when 'sale' then 2 else 1 end`;
+export const mileageSourceOrder = sql`(case ${mileageRecord.source} when 'purchase' then 0 when 'sale' then 2 else 1 end)`;
+
+export function mileageSourceRank(source: typeof mileageRecord.$inferSelect.source): number {
+  return source === 'purchase' ? 0 : source === 'sale' ? 2 : 1;
+}
 
 export const mileageAscending = [
-  asc(mileageRecord.recordedAt), asc(sourceOrder), asc(mileageRecord.createdAt), asc(mileageRecord.id),
+  asc(mileageRecord.recordedAt), asc(mileageSourceOrder), asc(mileageRecord.createdAt), asc(mileageRecord.id),
 ];
 export const mileageDescending = [
-  desc(mileageRecord.recordedAt), desc(sourceOrder), desc(mileageRecord.createdAt), desc(mileageRecord.id),
+  desc(mileageRecord.recordedAt), desc(mileageSourceOrder), desc(mileageRecord.createdAt), desc(mileageRecord.id),
 ];
 
 export function scopedMileage({ autoId, ownershipId, userId }: MileageScope) {
@@ -36,7 +40,7 @@ export async function assertMileageSequence(
 ) {
   if (confirmed) return;
 
-  const order = sql`(${mileageRecord.recordedAt}, ${sourceOrder}, ${mileageRecord.createdAt}, ${mileageRecord.id})`;
+  const order = sql`(${mileageRecord.recordedAt}, ${mileageSourceOrder}, ${mileageRecord.createdAt}, ${mileageRecord.id})`;
   const target = sql`(${reading.recordedAt}::date, 1, ${reading.createdAt.toISOString()}::timestamptz, ${reading.id}::uuid)`;
   const { rows: [neighbors] } = await tx.execute<{ previous: number | null; next: number | null }>(sql`
     select
