@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { trackRequestLoading } from '@/shared/lib/loading';
+
 const errorSchema = z.object({
   code: z.string().optional(),
   message: z.string(),
@@ -39,33 +41,37 @@ function notifyJsonResponse(payload: unknown) {
   }
 }
 
-export async function sendJson(url: string, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: object): Promise<unknown> {
-  const response = await fetch(url, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+export function sendJson(url: string, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: object): Promise<unknown> {
+  return trackRequestLoading(async () => {
+    const response = await fetch(url, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const result: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      const error = errorSchema.safeParse(result);
+      throw new RequestError(
+        error.data?.message ?? 'Не удалось сохранить данные. Попробуйте ещё раз.',
+        error.data?.code, error.data?.fieldErrors, error.data?.details,
+      );
+    }
+    notifyJsonResponse(result);
+    return result;
   });
-  const result: unknown = await response.json().catch(() => null);
-  if (!response.ok) {
-    const error = errorSchema.safeParse(result);
-    throw new RequestError(
-      error.data?.message ?? 'Не удалось сохранить данные. Попробуйте ещё раз.',
-      error.data?.code, error.data?.fieldErrors, error.data?.details,
-    );
-  }
-  notifyJsonResponse(result);
-  return result;
 }
 
-export async function sendForm(url: string, method: 'POST' | 'PATCH', form: FormData): Promise<unknown> {
-  const response = await fetch(url, { method, body: form });
-  const result: unknown = await response.json().catch(() => null);
-  if (!response.ok) {
-    const error = errorSchema.safeParse(result);
-    throw new RequestError(
-      error.data?.message ?? 'Не удалось загрузить файл. Попробуйте ещё раз.',
-      error.data?.code, error.data?.fieldErrors, error.data?.details,
-    );
-  }
-  return result;
+export function sendForm(url: string, method: 'POST' | 'PATCH', form: FormData): Promise<unknown> {
+  return trackRequestLoading(async () => {
+    const response = await fetch(url, { method, body: form });
+    const result: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      const error = errorSchema.safeParse(result);
+      throw new RequestError(
+        error.data?.message ?? 'Не удалось загрузить файл. Попробуйте ещё раз.',
+        error.data?.code, error.data?.fieldErrors, error.data?.details,
+      );
+    }
+    return result;
+  });
 }

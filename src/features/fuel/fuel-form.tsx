@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { fuelTypeNames, gasolineGradeIds, type FuelRecordDto, type FuelValues } from '@/entities/fuel';
 import { applyRequestError } from '@/shared/lib/form-errors';
 import { RequestError, sendJson } from '@/shared/lib/json-request';
+import { startNavigationLoading, trackRequestLoading } from '@/shared/lib/loading';
 import { formatPriceInput } from '@/shared/lib/ruble-amount';
 import { DatePicker } from '@/shared/ui/date-picker';
 import { Field, Submit } from '@/shared/ui/form-field';
@@ -93,30 +94,34 @@ export function FuelForm({
     const submittedDate = getValues('date') + 'T' + getValues('time');
 
     try {
-      const body = { ...values, confirmMileage };
-      let result: unknown;
-      if (record) {
-        if (formState.isDirty) {
-          const [path, query] = historyApi.split('?');
-          result = await sendJson(`${path}/${record.id}?${query}`, 'PATCH', {
-            ...body, version: currentVersion.current,
-          });
-          currentVersion.current += 1;
-          reset(getValues());
+      await trackRequestLoading(async () => {
+        const body = { ...values, confirmMileage };
+        let result: unknown;
+        if (record) {
+          if (formState.isDirty) {
+            const [path, query] = historyApi.split('?');
+            result = await sendJson(`${path}/${record.id}?${query}`, 'PATCH', {
+              ...body, version: currentVersion.current,
+            });
+            currentVersion.current += 1;
+            reset(getValues());
+          }
+          if (hasExtraChanges && onSaveExtra) {
+            await onSaveExtra();
+          }
+        } else {
+          requestId.current ??= crypto.randomUUID();
+          result = await sendJson(historyApi, 'POST', { ...body, requestId: requestId.current });
         }
-        if (hasExtraChanges && onSaveExtra) {
-          await onSaveExtra();
-        }
-      } else {
-        requestId.current ??= crypto.randomUUID();
-        result = await sendJson(historyApi, 'POST', { ...body, requestId: requestId.current });
-      }
-      const saved = savedRecordSchema.safeParse(result);
-      const savedId = saved.success ? saved.data.record.id : record?.id;
-      const id = savedId ? `&recordId=${savedId}` : '';
-      startTransition(() => {
-        router.replace(`${detailUrl}${id}`);
-        router.refresh();
+        const saved = savedRecordSchema.safeParse(result);
+        const savedId = saved.success ? saved.data.record.id : record?.id;
+        const id = savedId ? `&recordId=${savedId}` : '';
+        const targetHref = `${detailUrl}${id}`;
+        startNavigationLoading(targetHref);
+        startTransition(() => {
+          router.replace(targetHref);
+          router.refresh();
+        });
       });
     } catch (error) {
       submitting.current = false;

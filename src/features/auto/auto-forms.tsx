@@ -15,6 +15,7 @@ import { autoFuelTypeIds, autoFuelTypeNames, profileFuelType } from '@/entities/
 import { formatCalendarDate } from '@/shared/lib/calendar-date';
 import { applyRequestError } from '@/shared/lib/form-errors';
 import { RequestError, sendJson } from '@/shared/lib/json-request';
+import { startNavigationLoading, trackRequestLoading } from '@/shared/lib/loading';
 import { formatPriceInput } from '@/shared/lib/ruble-amount';
 import { DatePicker } from '@/shared/ui/date-picker';
 import { Field, Submit } from '@/shared/ui/form-field';
@@ -121,27 +122,30 @@ export function AutoForms({
     setUnavailable(false);
     setSaveNotice('');
     try {
-      let response: unknown;
-      if (hasFormChanges) {
-        response = await sendJson(item ? '/api/autos/' + item.id : '/api/autos', item ? 'PATCH' : 'POST', payload);
-        setConfirmPurchase(false);
-        if (item) reset(values);
-      }
-      if (item && hasExtraChanges && onSaveExtra) {
-        await onSaveExtra();
-      }
-      if (stay) {
-        submitting.current = false;
-        setSaveNotice('Изменения сохранены.');
-        router.refresh();
-        return;
-      }
-      const targetHref = item
-        ? '/garage/' + item.id
-        : '/garage/' + autoIdSchema.parse(response && typeof response === 'object' && 'id' in response ? response.id : null);
-      startTransition(() => {
-        router.replace(targetHref);
-        router.refresh();
+      await trackRequestLoading(async () => {
+        let response: unknown;
+        if (hasFormChanges) {
+          response = await sendJson(item ? '/api/autos/' + item.id : '/api/autos', item ? 'PATCH' : 'POST', payload);
+          setConfirmPurchase(false);
+          if (item) reset(values);
+        }
+        if (item && hasExtraChanges && onSaveExtra) {
+          await onSaveExtra();
+        }
+        if (stay) {
+          submitting.current = false;
+          setSaveNotice('Изменения сохранены.');
+          router.refresh();
+          return;
+        }
+        const targetHref = item
+          ? '/garage/' + item.id
+          : '/garage/' + autoIdSchema.parse(response && typeof response === 'object' && 'id' in response ? response.id : null);
+        startNavigationLoading(targetHref);
+        startTransition(() => {
+          router.replace(targetHref);
+          router.refresh();
+        });
       });
     } catch (error) {
       submitting.current = false;
@@ -308,9 +312,13 @@ function FinishForm({
     if (autoChanges || savingAuto || finishing) return;
     onFinishingChange(true);
     try {
-      await sendJson('/api/autos/' + item.id + '/ownerships/' + item.ownershipId + '/finish', 'POST', values);
-      router.replace('/garage/' + item.id + '?ownershipId=' + item.ownershipId);
-      router.refresh();
+      await trackRequestLoading(async () => {
+        await sendJson('/api/autos/' + item.id + '/ownerships/' + item.ownershipId + '/finish', 'POST', values);
+        const targetHref = '/garage/' + item.id + '?ownershipId=' + item.ownershipId;
+        startNavigationLoading(targetHref);
+        router.replace(targetHref);
+        router.refresh();
+      });
     } catch (error) {
       setError('root', { message: applyRequestError<FinishInput>(error, ['endedAt', 'saleMileage', 'salePrice'], setError) });
       onFinishingChange(false);

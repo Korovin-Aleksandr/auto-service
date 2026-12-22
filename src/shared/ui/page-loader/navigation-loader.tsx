@@ -1,44 +1,34 @@
 'use client';
 
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
+
+import {
+  getLoadingSnapshot,
+  getServerLoadingSnapshot,
+  normalizeLocation,
+  startNavigationLoading,
+  stopNavigationLoading,
+  subscribeLoading,
+} from '@/shared/lib/loading';
 
 import { PageLoader } from './page-loader';
-
-const pendingTimeoutMs = 20_000;
 
 export function NavigationLoader() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const locationKey = `${pathname}?${searchParams.toString()}`;
-  const [pending, setPending] = useState(false);
-  const [prevLocation, setPrevLocation] = useState(locationKey);
-  const timerRef = useRef<number | null>(null);
-
-  if (prevLocation !== locationKey) {
-    setPrevLocation(locationKey);
-    if (pending) setPending(false);
-  }
+  const locationKey = normalizeLocation(pathname, searchParams.toString());
+  const state = useSyncExternalStore(
+    subscribeLoading,
+    getLoadingSnapshot,
+    getServerLoadingSnapshot,
+  );
 
   useEffect(() => {
-    if (!pending && timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }, [pending]);
+    stopNavigationLoading();
+  }, [locationKey]);
 
   useEffect(() => {
-    function startNavigation() {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
-      setPending(true);
-      timerRef.current = window.setTimeout(() => {
-        timerRef.current = null;
-        setPending(false);
-      }, pendingTimeoutMs);
-    }
-
     function handleClick(event: MouseEvent) {
       if (event.defaultPrevented || event.button !== 0) return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -50,29 +40,23 @@ export function NavigationLoader() {
       const linkTarget = link.getAttribute('target');
       if (linkTarget && linkTarget !== '_self') return;
 
-      let destination: URL;
-      try {
-        destination = new URL(link.href, window.location.href);
-      } catch {
-        return;
-      }
-      if (destination.origin !== window.location.origin) return;
-      if (destination.pathname.startsWith('/api/')) return;
-      if (destination.pathname === window.location.pathname && destination.search === window.location.search) return;
-
-      startNavigation();
+      startNavigationLoading(link.href);
     }
 
     function handleSubmit(event: SubmitEvent) {
       if (event.defaultPrevented) return;
       const form = event.target;
       if (!(form instanceof HTMLFormElement)) return;
-      if ((form.method || 'get').toLowerCase() !== 'get') return;
+      // Only track explicit GET navigation forms (e.g. next/form filter forms).
+      // Client-handled mutation forms without an action attribute manage loading via trackRequestLoading.
+      if (!form.hasAttribute('action')) return;
+      if ((form.getAttribute('method') ?? 'get').toLowerCase() !== 'get') return;
       if (form.target && form.target !== '_self') return;
+      if (!form.noValidate && !form.checkValidity()) return;
 
       let destination: URL;
       try {
-        destination = new URL(form.action || window.location.href, window.location.href);
+        destination = new URL(form.action, window.location.href);
       } catch {
         return;
       }
@@ -82,29 +66,30 @@ export function NavigationLoader() {
       for (const [key, value] of new FormData(form).entries()) {
         if (typeof value === 'string') params.append(key, value);
       }
-      const nextSearch = params.toString() ? `?${params.toString()}` : '';
-      if (destination.pathname === window.location.pathname && nextSearch === window.location.search) return;
-
-      startNavigation();
+      destination.search = params.toString();
+      startNavigationLoading(destination.href);
     }
 
-    function handlePageShow(event: PageTransitionEvent) {
-      if (event.persisted) setPending(false);
+    function handleReset() {
+      stopNavigationLoading();
     }
 
     document.addEventListener('click', handleClick, true);
     document.addEventListener('submit', handleSubmit, true);
-    window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener('pageshow', handleReset);
+    window.addEventListener('offline', handleReset);
     return () => {
       document.removeEventListener('click', handleClick, true);
       document.removeEventListener('submit', handleSubmit, true);
-      window.removeEventListener('pageshow', handlePageShow);
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
+      window.removeEventListener('pageshow', handleReset);
+      window.removeEventListener('offline', handleReset);
+      stopNavigationLoading();
     };
   }, []);
+
+  const navigationPending = state.navigating
+    && (state.navigationOrigin === null || state.navigationOrigin === locationKey);
+  const pending = state.requestCount > 0 || navigationPending;
 
   if (!pending) return null;
   return <PageLoader overlay />;

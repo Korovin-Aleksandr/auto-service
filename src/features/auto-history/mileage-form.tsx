@@ -9,6 +9,7 @@ import { useForm } from 'react-hook-form';
 import { mileageSchema, type MileageInput, type MileageReading } from '@/entities/mileage';
 import { applyRequestError } from '@/shared/lib/form-errors';
 import { sendJson } from '@/shared/lib/json-request';
+import { startNavigationLoading, trackRequestLoading } from '@/shared/lib/loading';
 import { Field, Submit } from '@/shared/ui/form-field';
 
 import { HistoryDate, MileageConfirmation, mileageConflict } from './form-parts';
@@ -51,17 +52,20 @@ export function MileageForm({ autoId, ownershipId, today, startedAt, returnUrl, 
     setConflict('');
     clearErrors();
     try {
-      const base = `/api/autos/${autoId}/mileage`;
-      const query = `?ownershipId=${ownershipId}`;
-      if (record) {
-        await sendJson(`${base}/${record.id}${query}`, 'PATCH', { ...values, version: record.version, confirmMileage });
-      } else {
-        requestId.current ??= crypto.randomUUID();
-        await sendJson(base + query, 'POST', { ...values, requestId: requestId.current, confirmMileage });
-      }
-      startTransition(() => {
-        router.replace(returnUrl);
-        router.refresh();
+      await trackRequestLoading(async () => {
+        const base = `/api/autos/${autoId}/mileage`;
+        const query = `?ownershipId=${ownershipId}`;
+        if (record) {
+          await sendJson(`${base}/${record.id}${query}`, 'PATCH', { ...values, version: record.version, confirmMileage });
+        } else {
+          requestId.current ??= crypto.randomUUID();
+          await sendJson(base + query, 'POST', { ...values, requestId: requestId.current, confirmMileage });
+        }
+        startNavigationLoading(returnUrl);
+        startTransition(() => {
+          router.replace(returnUrl);
+          router.refresh();
+        });
       });
     } catch (error) {
       submitting.current = false;

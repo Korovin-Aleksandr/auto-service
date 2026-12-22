@@ -9,6 +9,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { expenseCategoryIds, expenseCategoryNames, expenseSchema, type ExpenseCategoryId, type ExpenseDto, type ExpenseInput } from '@/entities/expense';
 import { applyRequestError } from '@/shared/lib/form-errors';
 import { sendJson } from '@/shared/lib/json-request';
+import { startNavigationLoading, trackRequestLoading } from '@/shared/lib/loading';
 import { formatPriceInput } from '@/shared/lib/ruble-amount';
 import { DatePicker } from '@/shared/ui/date-picker';
 import { Field, Submit } from '@/shared/ui/form-field';
@@ -58,29 +59,31 @@ export function ExpenseForm({
     clearErrors();
 
     try {
-      if (record) {
-        if (isDirty) {
-          await sendJson(apiUrl, 'PATCH', { ...values, version: currentVersion.current });
-          currentVersion.current += 1;
-          reset(values);
+      await trackRequestLoading(async () => {
+        if (record) {
+          if (isDirty) {
+            await sendJson(apiUrl, 'PATCH', { ...values, version: currentVersion.current });
+            currentVersion.current += 1;
+            reset(values);
+          }
+          if (hasExtraChanges && onSaveExtra) {
+            await onSaveExtra();
+          }
+        } else {
+          requestId.current ??= crypto.randomUUID();
+          await sendJson(apiUrl, 'POST', { ...values, requestId: requestId.current });
         }
-        if (hasExtraChanges && onSaveExtra) {
-          await onSaveExtra();
-        }
-      } else {
-        requestId.current ??= crypto.randomUUID();
-        await sendJson(apiUrl, 'POST', { ...values, requestId: requestId.current });
-      }
+        startNavigationLoading(successUrl);
+        startTransition(() => {
+          router.replace(successUrl);
+          router.refresh();
+        });
+      });
     } catch (error) {
       submitting.current = false;
       setMessage(applyRequestError(error, ['categoryId', 'title', 'amount', 'expenseDate', 'description'], setError));
       return;
     }
-
-    startTransition(() => {
-      router.replace(successUrl);
-      router.refresh();
-    });
   }
 
   function submitForm(event: FormEvent<HTMLFormElement>) {

@@ -3,6 +3,8 @@
 import { LogOut } from 'lucide-react';
 import { useState } from 'react';
 
+import { startNavigationLoading, trackRequestLoading } from '@/shared/lib/loading';
+
 import styles from './sign-out.module.css';
 
 export function SignOut() {
@@ -13,9 +15,12 @@ export function SignOut() {
     setBusy(true);
     setError(false);
     try {
-      const response = await fetch('/api/auth/sign-out', { method: 'POST' });
-      if (!response.ok) throw new Error('Sign out failed');
-      window.location.replace('/login');
+      await trackRequestLoading(async () => {
+        const response = await fetch('/api/auth/sign-out', { method: 'POST' });
+        if (!response.ok) throw new Error('Sign out failed');
+        startNavigationLoading('/login', { fullReload: true });
+        window.location.replace('/login');
+      });
     } catch {
       setError(true);
     } finally {
