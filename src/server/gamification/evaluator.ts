@@ -22,6 +22,7 @@ import {
   type AutoGamificationMetrics,
   type UserGamificationMetrics,
 } from './metrics';
+import { syncAutoCurrentSeasonScore } from './season';
 
 export function autoUniqueProgress(code: AutoUniqueAchievementCode, m: AutoGamificationMetrics): number {
   switch (code) {
@@ -263,6 +264,8 @@ export async function evaluateGamification(
       }
     }
   }
+
+  await syncAutoCurrentSeasonScore(tx, autoId);
 
   return unlocked;
 }

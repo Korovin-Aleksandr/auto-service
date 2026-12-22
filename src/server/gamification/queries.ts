@@ -18,7 +18,7 @@ import {
   type GamificationSummaryDto,
 } from '@/entities/gamification';
 import { getDb } from '@/server/db';
-import { autoAchievement, autoOwnership, userAchievement } from '@/server/db/schema';
+import { autoAchievement, autoOwnership, gamificationSeasonAward, userAchievement } from '@/server/db/schema';
 import { inaccessible } from '@/server/garage/access';
 import { moscowTimeZone } from '@/shared/lib/calendar-date';
 
@@ -289,7 +289,7 @@ function buildUserItems(
 
 async function loadAutoGamificationData(autoId: string, preloadedAuto?: AutoDetailsForGamification) {
   const db = getDb();
-  const [metrics, unlocks] = await Promise.all([
+  const [metrics, unlocks, seasonAwardRows] = await Promise.all([
     getAutoGamificationMetrics(db, autoId, preloadedAuto),
     db.select({
       code: autoAchievement.code,
@@ -301,9 +301,14 @@ async function loadAutoGamificationData(autoId: string, preloadedAuto?: AutoDeta
       .from(autoAchievement)
       .where(and(eq(autoAchievement.autoId, autoId), isNull(autoAchievement.revokedAt)))
       .orderBy(desc(autoAchievement.unlockedAt)),
+    db.select({ xpAwarded: gamificationSeasonAward.xpAwarded })
+      .from(gamificationSeasonAward)
+      .where(eq(gamificationSeasonAward.autoId, autoId)),
   ]);
 
-  const totalXp = unlocks.reduce((sum, row) => sum + row.xpAwarded, 0);
+  const totalXp =
+    unlocks.reduce((sum, row) => sum + row.xpAwarded, 0) +
+    seasonAwardRows.reduce((sum, row) => sum + row.xpAwarded, 0);
   const year = currentMoscowYear();
   const { items, unlockedCount, totalCount } = buildAutoItems(metrics, unlocks, year);
 

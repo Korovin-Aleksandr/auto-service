@@ -1,0 +1,477 @@
+.page,
+.boardSection,
+.trophiesSection {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.hero {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--radius-card);
+  background: var(--hero-bg);
+  color: var(--hero-ink);
+  box-shadow: var(--shadow-card);
+}
+
+.heroHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.kicker {
+  display: block;
+  color: #93c5fd;
+  font-size: 0.72rem;
+  font-weight: 760;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.heroHead h2 {
+  margin-top: 2px;
+  font-size: 1.15rem;
+  font-weight: 820;
+  line-height: 1.2;
+}
+
+.daysBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 12%);
+  color: #e2e8f0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.heroBody {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.heroSpeedo {
+  color: #fff;
+}
+
+.heroStats {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.heroStatus {
+  color: #6ee7b7;
+  font-size: 0.96rem;
+  font-weight: 820;
+}
+
+.heroPoints {
+  color: rgb(226 232 240 / 86%);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.heroRanks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.heroRanks > div {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 7px 4px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 10%);
+  text-align: center;
+}
+
+.heroRanks strong {
+  font-size: 0.88rem;
+  font-weight: 820;
+  font-variant-numeric: tabular-nums;
+}
+
+.heroRanks span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgb(226 232 240 / 74%);
+  font-size: 0.66rem;
+}
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgb(59 130 246 / 18%);
+  border: 1px solid rgb(147 197 253 / 28%);
+  color: #e0f2fe;
+  font-size: 0.78rem;
+  line-height: 1.42;
+}
+
+.notice[data-tone='muted'] {
+  background: rgb(255 255 255 / 10%);
+  border-color: rgb(255 255 255 / 14%);
+  color: #cbd5e1;
+}
+
+.notice svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.breakdownTrigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 10%);
+  color: #fff;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.breakdownTrigger:hover {
+  background: rgb(255 255 255 / 16%);
+}
+
+.breakdownTriggerLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.optInPanel {
+  padding: 14px 15px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.segmentTabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--divider);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.segmentTab {
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.segmentTab[data-active] {
+  background: var(--primary);
+  color: #fff;
+}
+
+.list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.row[data-current] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 38px;
+  height: 30px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 820;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank[data-medal='gold'] {
+  background: linear-gradient(135deg, #facc15, #ca8a04);
+  color: #fff;
+}
+
+.rank[data-medal='silver'] {
+  background: linear-gradient(135deg, #94a3b8, #475569);
+  color: #fff;
+}
+
+.rank[data-medal='bronze'] {
+  background: linear-gradient(135deg, #d97706, #9a3412);
+  color: #fff;
+}
+
+.thumb {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--surface-3);
+  color: var(--muted-soft);
+  overflow: hidden;
+  flex: none;
+}
+
+.thumbImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rowBody {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rowTitleLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rowTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.88rem;
+  font-weight: 760;
+}
+
+.youBadge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 760;
+}
+
+.rowMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.plate {
+  padding: 1px 6px;
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 760;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lvlPill {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--indigo-soft);
+  color: var(--indigo-ink);
+  font-size: 0.7rem;
+  font-weight: 740;
+  font-variant-numeric: tabular-nums;
+}
+
+.rowBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rowTrack {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.rowFill {
+  height: 100%;
+  border-radius: inherit;
+}
+
+.rowPoints {
+  flex: none;
+  color: var(--muted-soft);
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rowScore {
+  display: grid;
+  justify-items: end;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.rowScore strong {
+  font-size: 1.05rem;
+  font-weight: 860;
+}
+
+.rowScore small {
+  color: var(--muted-soft);
+  font-size: 0.68rem;
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 28px 18px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.empty svg {
+  color: var(--primary);
+}
+
+.empty h3 {
+  font-size: 0.98rem;
+  font-weight: 800;
+}
+
+.empty p {
+  max-width: 28rem;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.sectionHead h3 {
+  color: var(--muted-soft);
+  font-size: 0.74rem;
+  font-weight: 760;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.trophiesGrid {
+  display: grid;
+  gap: 8px;
+}
+
+.trophyCard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.trophyIcon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+}
+
+.trophyBody {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.trophyBody strong {
+  font-size: 0.88rem;
+  font-weight: 760;
+}
+
+.trophyBody small {
+  color: var(--muted-soft);
+  font-size: 0.74rem;
+}
+
+.trophyXp {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--positive-surface);
+  color: var(--positive-ink);
+  font-size: 0.76rem;
+  font-weight: 760;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 440px) {
+  .heroBody {
+    flex-direction: column;
+    text-align: center;
+  }
+}

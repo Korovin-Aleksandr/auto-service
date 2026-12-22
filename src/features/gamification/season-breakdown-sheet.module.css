@@ -1,0 +1,160 @@
+.sheet {
+  display: grid;
+  gap: 14px;
+}
+
+.heroCard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid var(--divider);
+  border-radius: 18px;
+  background: var(--surface-subtle);
+}
+
+.heroInfo {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.status {
+  color: var(--positive-ink);
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.subtitle {
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.38;
+}
+
+.rankGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.rankTile {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 6px 4px;
+  border: 1px solid var(--divider);
+  border-radius: 10px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.rankTile strong {
+  font-size: 0.82rem;
+  font-weight: 820;
+  font-variant-numeric: tabular-nums;
+}
+
+.rankTile span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-soft);
+  font-size: 0.65rem;
+}
+
+.breakdown {
+  display: grid;
+  gap: 10px;
+}
+
+.breakdownTitle {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 760;
+}
+
+.groupRow {
+  display: grid;
+  gap: 4px;
+}
+
+.groupHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+
+.groupLabel {
+  font-weight: 640;
+  min-width: 0;
+}
+
+.groupPts {
+  flex: none;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  border-radius: inherit;
+}
+
+.groupMeta {
+  color: var(--muted-soft);
+  font-size: 0.72rem;
+}
+
+.tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.tip svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 740;
+}
+
+.cta:hover {
+  background: var(--primary-hover);
+}
+
+@media (max-width: 420px) {
+  .heroCard {
+    flex-direction: column;
+    text-align: center;
+  }
+}

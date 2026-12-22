@@ -12,8 +12,8 @@ import { garageId, handleGarageRequest } from '@/server/garage/http';
 import { checkUploadRateLimit } from './rate-limit';
 import { getObject } from './s3';
 import {
-  clearCoverImage, deleteAttachment, deleteAvatar, getAttachmentForReadByIds, getAvatar, listAttachments,
-  resolveAttachmentScope, uploadAttachment, uploadAvatar, uploadCoverImage, type ReadableAttachment,
+  clearCoverImage, deleteAttachment, deleteAvatar, getAttachmentForReadByIds, getAvatar, getRatingCoverThumbnail,
+  listAttachments, resolveAttachmentScope, uploadAttachment, uploadAvatar, uploadCoverImage, type ReadableAttachment,
 } from './service';
 
 const optionalUuid = z.uuid().optional();
@@ -240,6 +240,13 @@ export function avatarHttp(request: Request) {
     }
     const variant = new URL(request.url).searchParams.get('variant') ?? undefined;
     const target = await getAvatar(actor, variant);
+    return fileResponse(request, target, { download: false, immutable: false });
+  });
+}
+
+export function ratingCoverHttp(request: Request, autoId: string) {
+  return handleGarageRequest(request, async () => {
+    const target = await getRatingCoverThumbnail(autoId);
     return fileResponse(request, target, { download: false, immutable: false });
   });
 }

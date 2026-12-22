@@ -8,7 +8,7 @@ import { fuelUrl } from '@/entities/fuel';
 import { getRecordAttachmentKeys, removeStorageKeys } from '@/server/attachments/service';
 import { getDb, type Transaction } from '@/server/db';
 import { expense, fuelRecord } from '@/server/db/schema';
-import { evaluateGamification } from '@/server/gamification';
+import { evaluateGamification, syncAutoCurrentSeasonScore } from '@/server/gamification';
 import { GarageError, inaccessible } from '@/server/garage/access';
 import {
   assertHistoryDate, clampRangeToOwnership, lockHistoryPeriod, staleRecord,
@@ -133,6 +133,7 @@ export async function removeExpense(scope: MileageScope, id: string, version: nu
     const attachmentKeys = await getRecordAttachmentKeys(tx, { expenseId: id });
     const [removed] = await tx.delete(expense).where(match).returning({ id: expense.id });
     if (!removed) throw staleRecord();
+    await syncAutoCurrentSeasonScore(tx, scope.autoId);
     return attachmentKeys;
   });
   await removeStorageKeys(keys);

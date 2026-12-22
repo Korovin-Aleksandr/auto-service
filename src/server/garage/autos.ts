@@ -9,7 +9,7 @@ import { getDb, type Transaction } from '@/server/db';
 import {
   auto, autoBrand, autoEvent, autoLicensePlateHistory, autoModel, autoOwnership, expense, fuelRecord, mileageRecord, user,
 } from '@/server/db/schema';
-import { evaluateGamification } from '@/server/gamification';
+import { evaluateGamification, syncAutoCurrentSeasonScore } from '@/server/gamification';
 import { assertPurchaseSequence, mileageDescending, syncOwnershipMileage } from '@/server/mileage/store';
 import { moscowTimeZone } from '@/shared/lib/calendar-date';
 
@@ -46,6 +46,7 @@ const ownedAutoSelection = {
   purchasePrice: autoOwnership.purchasePrice,
   salePrice: autoOwnership.salePrice,
   isPrimary: autoOwnership.isPrimary,
+  ratingEnabled: autoOwnership.ratingEnabled,
   coverImageId: autoOwnership.coverImageId,
 };
 
@@ -301,12 +302,24 @@ export async function finishOwnership(userId: string, autoId: string, ownershipI
     }
     await tx.update(autoOwnership).set({
       endedAt: data.endedAt, saleMileage: data.saleMileage, salePrice: data.salePrice,
-      status: 'ended', isPrimary: false,
+      status: 'ended', isPrimary: false, ratingEnabled: false,
     }).where(eq(autoOwnership.id, period.id));
     await tx.update(autoLicensePlateHistory)
       .set({ effectiveTo: new Date() })
       .where(and(eq(autoLicensePlateHistory.ownershipId, period.id), isNull(autoLicensePlateHistory.effectiveTo)));
     await syncOwnershipMileage(tx, { userId, autoId, ownershipId }, 'sale', data.endedAt, data.saleMileage);
+    await syncAutoCurrentSeasonScore(tx, autoId);
+  });
+}
+
+export async function setAutoRatingVisibility(userId: string, autoId: string, ratingEnabled: boolean) {
+  return getDb().transaction(async (tx) => {
+    const period = await lockActivePeriod(tx, userId, autoId);
+    if (period.ratingEnabled !== ratingEnabled) {
+      await tx.update(autoOwnership).set({ ratingEnabled }).where(eq(autoOwnership.id, period.id));
+    }
+    await syncAutoCurrentSeasonScore(tx, period.autoId);
+    return { ratingEnabled };
   });
 }
 

@@ -12,7 +12,7 @@ import { getRecordAttachmentKeys, removeStorageKeys } from '@/server/attachments
 import { getDb, type Transaction } from '@/server/db';
 import { autoEvent, eventItem, eventRevision, expense } from '@/server/db/schema';
 import { syncEventExpense } from '@/server/expenses/event-expense';
-import { evaluateGamification } from '@/server/gamification';
+import { evaluateGamification, syncAutoCurrentSeasonScore } from '@/server/gamification';
 import { GarageError, inaccessible } from '@/server/garage/access';
 import {
   assertHistoryDate, clampRangeToOwnership, lockHistoryPeriod, staleRecord,
@@ -212,6 +212,7 @@ export async function removeEvent(scope: MileageScope, eventId: string, version:
     if (existing.version !== version) throw staleRecord();
     const attachmentKeys = await getRecordAttachmentKeys(tx, { eventId });
     await tx.delete(autoEvent).where(match);
+    await syncAutoCurrentSeasonScore(tx, scope.autoId);
     return attachmentKeys;
   });
   await removeStorageKeys(keys);

@@ -5,7 +5,7 @@ import { and, eq, gte, lte, sql } from 'drizzle-orm';
 import type { CreateMileage, EditMileage, MileageReading } from '@/entities/mileage';
 import { getDb, type Transaction } from '@/server/db';
 import { mileageRecord } from '@/server/db/schema';
-import { evaluateGamification } from '@/server/gamification';
+import { evaluateGamification, syncAutoCurrentSeasonScore } from '@/server/gamification';
 import { inaccessible } from '@/server/garage/access';
 import {
   assertHistoryDate, clampRangeToOwnership, lockHistoryPeriod, staleRecord,
@@ -173,5 +173,6 @@ export async function removeMileage(scope: MileageScope, id: string, version: nu
     if (!reading) throw inaccessible();
     if (reading.version !== version) throw staleRecord();
     await tx.delete(mileageRecord).where(match);
+    await syncAutoCurrentSeasonScore(tx, scope.autoId);
   });
 }
