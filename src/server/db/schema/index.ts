@@ -4,4 +4,11 @@ export { auto, autoBrand, autoLicensePlateHistory, autoModel, autoOwnership } fr
 export { autoEvent, eventCategory, eventItem, eventRevision, mileageRecord } from './journal';
 export { expense } from './expenses';
 export { fuelRecord } from './fuel';
-export { autoAchievement, userAchievement, xpLedger } from './gamification';
+export {
+  autoAchievement,
+  gamificationSeason,
+  gamificationSeasonAward,
+  gamificationSeasonScore,
+  userAchievement,
+  xpLedger,
+} from './gamification';

@@ -5,6 +5,7 @@ import {
   CarFront,
   Check,
   ChevronRight,
+  Gauge,
   Info,
   ShieldCheck,
   Sparkles,
@@ -15,17 +16,22 @@ import {
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { autoUrl } from '@/entities/auto';
 import {
   achievementTierLabels,
+  formatSeasonPoints,
   levelTitle,
+  seasonScoreColor,
   type AchievementItemDto,
   type AchievementScope,
   type GamificationCollectionDto,
+  type SeasonSummaryDto,
 } from '@/entities/gamification';
 import { moscowTimeZone } from '@/shared/lib/calendar-date';
 
 import { getAchievementPresentation, tierShortLabels } from './achievement-meta';
 import styles from './gamification-collection.module.css';
+import { SeasonBreakdownSheet } from './season-breakdown-sheet';
 
 type FilterId = 'all' | 'in_progress' | 'unlocked';
 
@@ -43,6 +49,9 @@ const roadmapLevels = [
 
 type GamificationCollectionProps = {
   collection: GamificationCollectionDto;
+  season?: SeasonSummaryDto;
+  brandName?: string;
+  modelName?: string;
   autoLabel: string;
   autoId: string;
   ownershipId: string;
@@ -417,6 +426,12 @@ function RulesSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
       title: '4. Автомобиль vs Личный профиль',
       text: 'Опыт и достижения автомобиля закреплены за машиной и сохраняются в её цифровой истории. Личный опыт и награды владельца считаются по всему аккаунту и всегда остаются с вами.',
     },
+    {
+      icon: Gauge,
+      tone: 'green',
+      title: '5. Сезонный рейтинг (0–100) и фото ×1,5',
+      text: 'Каждый календарный квартал (с января) автомобиль набирает сезонные баллы за регулярное ведение истории. Вложения (фото/чеки) дают коэффициент ×1,5. Участники рейтинга формируются на начало квартала при включённом флаге участия.',
+    },
   ] as const;
 
   return (
@@ -464,6 +479,9 @@ function RulesSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
 
 export function GamificationCollection({
   collection,
+  season,
+  brandName,
+  modelName,
   autoLabel,
   autoId,
   ownershipId,
@@ -564,6 +582,37 @@ export function GamificationCollection({
             );
           })}
         </div>
+
+        {tab === 'auto' && season && (
+          <SeasonBreakdownSheet
+            season={season}
+            brandName={brandName}
+            modelName={modelName}
+            ratingHref={autoUrl(autoId, ownershipId, '/rating')}
+            triggerClassName={styles.seasonStrip}
+            trigger={
+              <>
+                <span
+                  className={styles.seasonScoreBadge}
+                  style={{ color: seasonScoreColor(season.seasonScore) }}
+                >
+                  {season.seasonScore}
+                  <small>/100</small>
+                </span>
+                <span className={styles.seasonStripBody}>
+                  <strong>
+                    Сезон {season.title}
+                    {season.percentile !== null && <em> · Топ {season.percentile}%</em>}
+                  </strong>
+                  <small>
+                    {season.statusLabel} · {formatSeasonPoints(season.rawScoreTenths)} б. · Детали
+                  </small>
+                </span>
+                <ChevronRight size={16} aria-hidden="true" />
+              </>
+            }
+          />
+        )}
       </section>
 
       <div className={styles.filterSection}>

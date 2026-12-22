@@ -6,7 +6,7 @@ import { calculateRefuelingCost, fuelTypeNames, profileFuelType, type AutoFuelTy
 import { getRecordAttachmentKeys, removeStorageKeys } from '@/server/attachments/service';
 import { getDb, type Transaction } from '@/server/db';
 import { auto, expense, fuelRecord } from '@/server/db/schema';
-import { evaluateGamification } from '@/server/gamification';
+import { evaluateGamification, syncAutoCurrentSeasonScore } from '@/server/gamification';
 import { GarageError, inaccessible } from '@/server/garage/access';
 import { garageDate } from '@/server/garage/autos';
 import { assertFuelDate, lockHistoryPeriod, staleRecord, type MileageScope } from '@/server/garage/history-access';
@@ -167,6 +167,7 @@ export async function removeFuelRecord(scope: MileageScope, id: string, { versio
     const [payment] = await tx.delete(expense).where(linkedFuelExpense(scope, removed.expenseId))
       .returning({ id: expense.id });
     if (!payment) throw new Error('Missing fuel expense');
+    await syncAutoCurrentSeasonScore(tx, scope.autoId);
     return attachmentKeys;
   });
   await removeStorageKeys(keys);

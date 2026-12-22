@@ -9,6 +9,7 @@ import { attachmentQuotas, isPhotoOnlyAttachmentType } from '@/entities/attachme
 import { autoIdSchema } from '@/entities/auto';
 import { getDb, type Transaction } from '@/server/db';
 import { attachment, autoEvent, autoOwnership, expense, fuelRecord, user } from '@/server/db/schema';
+import { syncAutoCurrentSeasonScore } from '@/server/gamification';
 import { GarageError, inaccessible, type GarageActor } from '@/server/garage/access';
 import { lockHistoryPeriod, type MileageScope } from '@/server/garage/history-access';
 
@@ -325,6 +326,7 @@ export async function uploadAttachment(scope: MileageScope, input: UploadInput, 
         mimeType: prepared.mimeType,
         size: prepared.data.length,
       }).returning();
+      await syncAutoCurrentSeasonScore(tx, scope.autoId);
       return row;
     });
   } catch (error) {
@@ -340,6 +342,7 @@ export async function deleteAttachment(scope: MileageScope, id: string) {
     const [removed] = await tx.delete(attachment).where(and(scopedAttachments(scope), eq(attachment.id, id)))
       .returning({ storageKey: attachment.storageKey, thumbnailKey: attachment.thumbnailKey });
     if (!removed) throw inaccessible();
+    await syncAutoCurrentSeasonScore(tx, scope.autoId);
     return storageKeysOf(removed);
   });
   await removeStorageKeys(keys);
@@ -506,3 +509,46 @@ export async function getRecordAttachmentKeys(tx: Transaction, link: RecordLink)
 }
 
 export { removeStorageKeys };
+
+/** Безопасное чтение миниатюры обложки автомобиля, добровольно участвующего в рейтинге. */
+export async function getRatingCoverThumbnail(autoId: unknown): Promise<ReadableAttachment> {
+  const parsedAuto = autoIdSchema.safeParse(autoId);
+  if (!parsedAuto.success) throw inaccessible();
+
+  const [row] = await getDb()
+    .select({
+      id: attachment.id,
+      storageKey: attachment.storageKey,
+      thumbnailKey: attachment.thumbnailKey,
+      mimeType: attachment.mimeType,
+      fileName: attachment.fileName,
+    })
+    .from(autoOwnership)
+    .innerJoin(attachment, eq(attachment.id, autoOwnership.coverImageId))
+    .where(and(
+      eq(autoOwnership.autoId, parsedAuto.data),
+      eq(autoOwnership.status, 'active'),
+      eq(autoOwnership.ratingEnabled, true),
+      eq(attachment.type, 'auto_photo'),
+    ))
+    .limit(1);
+
+  if (!row) throw inaccessible();
+
+  if (row.thumbnailKey) {
+    return {
+      id: row.id,
+      variant: 'thumbnail',
+      storageKey: row.thumbnailKey,
+      mimeType: 'image/webp',
+      fileName: row.fileName,
+    };
+  }
+  return {
+    id: row.id,
+    variant: 'full',
+    storageKey: row.storageKey,
+    mimeType: row.mimeType,
+    fileName: row.fileName,
+  };
+}

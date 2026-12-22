@@ -6,12 +6,15 @@ import { z } from 'zod';
 import {
   autoIdSchema, createAutoSchema, createCatalogSchema, editAutoSchema, editCatalogSchema, finishOwnershipSchema,
 } from '@/entities/auto';
+import { ratingVisibilitySchema } from '@/entities/gamification';
 import { editProfileSchema } from '@/entities/profile';
 import { getAuth, getAuthOrigin } from '@/server/auth';
 import { adaptAuthResponse, authJson } from '@/server/auth/responses';
 
 import { GarageError, garageActor, inaccessible, requireAdmin, type GarageActor } from './access';
-import { createAuto, editAuto, finishOwnership, listAutos, listOwnerships, selectPrimaryAuto } from './autos';
+import {
+  createAuto, editAuto, finishOwnership, listAutos, listOwnerships, selectPrimaryAuto, setAutoRatingVisibility,
+} from './autos';
 import { listBrands, listModels, saveCatalogItem } from './catalog';
 import { getProfile } from './profile';
 
@@ -94,6 +97,14 @@ export function putPrimary(request: Request, autoId: string) {
   return handleGarageRequest(request, async (actor) => {
     await selectPrimaryAuto(actor.id, garageId(autoId));
     return authJson({ success: true });
+  });
+}
+
+export function patchRatingVisibility(request: Request, autoId: string) {
+  return handleGarageRequest(request, async (actor) => {
+    const { ratingEnabled } = await readGarageBody(request, ratingVisibilitySchema);
+    const updated = await setAutoRatingVisibility(actor.id, garageId(autoId), ratingEnabled);
+    return authJson({ success: true, ...updated });
   });
 }
 

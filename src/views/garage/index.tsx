@@ -10,9 +10,15 @@ import Link from 'next/link';
 import { attachmentThumbnailUrl, attachmentUrl } from '@/entities/attachment';
 import { autoUrl, type ActiveAutoTarget, type CatalogItem, type CatalogModel, type GarageAuto, type OwnedAuto } from '@/entities/auto';
 import { autoFuelTypeNames, formatFuelConsumption, profileFuelType } from '@/entities/fuel';
-import type { AchievementScope, GamificationCollectionDto, GamificationSummaryDto } from '@/entities/gamification';
+import type {
+  AchievementScope,
+  GamificationCollectionDto,
+  GamificationSummaryDto,
+  SeasonSummaryDto,
+} from '@/entities/gamification';
+import { formatSeasonPoints } from '@/entities/gamification';
 import { AutoForms, CopyVin, PrimaryButton } from '@/features/auto';
-import { GamificationCollection } from '@/features/gamification';
+import { GamificationCollection, SeasonSpeedometer } from '@/features/gamification';
 import { formatCalendarDate } from '@/shared/lib/calendar-date';
 import { formatRubles } from '@/shared/lib/ruble-amount';
 import { ScreenHeader } from '@/shared/ui/screen-header';
@@ -223,6 +229,7 @@ type AutoScreenProps = {
   monthlyExpenses: string | null;
   averageFuelConsumption: number | null;
   gamification: GamificationSummaryDto;
+  season: SeasonSummaryDto;
   activeAutos?: ActiveAutoTarget[];
 };
 
@@ -232,6 +239,7 @@ export function AutoScreen({
   monthlyExpenses,
   averageFuelConsumption,
   gamification,
+  season,
   activeAutos = [],
 }: AutoScreenProps) {
   const { level, unlockedCount, totalCount, nextUp, recentUnlocks } = gamification;
@@ -389,6 +397,34 @@ export function AutoScreen({
             </div>
           </div>
         </Link>
+
+        <Link
+          className={styles.ratingCard}
+          href={autoUrl(item.id, item.ownershipId, '/rating')}
+        >
+          <SeasonSpeedometer score={season.seasonScore} size="sm" className={styles.ratingSpeedo} />
+          <div className={styles.ratingBody}>
+            <div className={styles.ratingTop}>
+              <span className={styles.ratingTitle}>Сезон {season.title}</span>
+              <span className={styles.ratingBadge} data-active={season.globalRank !== null || undefined}>
+                {season.globalRank !== null
+                  ? `#${season.globalRank}${season.percentile !== null ? ` · Топ ${season.percentile}%` : ''}`
+                  : season.ineligibleReason === 'registered_after_start'
+                    ? `С ${season.nextSeasonTitle}`
+                    : season.ineligibleReason === 'archived'
+                      ? 'Архив'
+                      : 'Скрыт'}
+              </span>
+            </div>
+            <p className={styles.ratingMeta}>
+              {formatSeasonPoints(season.rawScoreTenths)} б. · ещё {season.daysRemaining} дн.
+            </p>
+          </div>
+          <span className={styles.ratingAction}>
+            <span>Рейтинг</span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </span>
+        </Link>
       </div>
     </>
   );
@@ -397,15 +433,19 @@ export function AutoScreen({
 type AchievementsScreenProps = {
   item: OwnedAuto;
   collection: GamificationCollectionDto;
+  season?: SeasonSummaryDto;
   initialTab?: AchievementScope;
 };
 
-export function AchievementsScreen({ item, collection, initialTab }: AchievementsScreenProps) {
+export function AchievementsScreen({ item, collection, season, initialTab }: AchievementsScreenProps) {
   return (
     <>
       <ScreenHeader title="Прогресс и награды" wide backHref={ownershipLink(item)} />
       <GamificationCollection
         collection={collection}
+        season={season}
+        brandName={item.brand}
+        modelName={item.model}
         autoLabel={item.nickname || title(item)}
         autoId={item.id}
         ownershipId={item.ownershipId}

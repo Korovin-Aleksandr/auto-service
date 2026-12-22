@@ -76,6 +76,7 @@ export const autoOwnership = pgTable('auto_ownerships', {
   source: text('source', { enum: ['user_declared'] }).default('user_declared').notNull(),
   verificationStatus: text('verification_status', { enum: ['unverified'] }).default('unverified').notNull(),
   isPrimary: boolean('is_primary').default(false).notNull(),
+  ratingEnabled: boolean('rating_enabled').default(false).notNull(),
   coverImageId: uuid('cover_image_id').references((): AnyPgColumn => attachment.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull(),
@@ -84,6 +85,7 @@ export const autoOwnership = pgTable('auto_ownerships', {
   uniqueIndex('auto_ownership_active_auto_key').on(table.autoId).where(sql`${table.status} = 'active'`),
   uniqueIndex('auto_ownership_active_license_plate_key').on(table.licensePlate).where(sql`${table.status} = 'active'`),
   uniqueIndex('auto_ownership_primary_user_key').on(table.userId).where(sql`${table.isPrimary}`),
+  index('auto_ownership_rating_enabled_idx').on(table.autoId).where(sql`${table.status} = 'active' and ${table.ratingEnabled}`),
   index('auto_ownership_user_auto_idx').on(table.userId, table.autoId),
   index('auto_ownership_user_active_idx')
     .on(table.userId, table.isPrimary.desc(), table.startedAt.desc(), table.createdAt.desc())
@@ -92,7 +94,7 @@ export const autoOwnership = pgTable('auto_ownerships', {
   index('auto_ownership_cover_image_idx').on(table.coverImageId),
   check('auto_ownership_status_check', sql`
     (${table.status} = 'active' and ${table.endedAt} is null and ${table.saleMileage} is null and ${table.salePrice} is null)
-    or (${table.status} = 'ended' and ${table.endedAt} is not null and ${table.endedAt} >= ${table.startedAt} and not ${table.isPrimary})
+    or (${table.status} = 'ended' and ${table.endedAt} is not null and ${table.endedAt} >= ${table.startedAt} and not ${table.isPrimary} and not ${table.ratingEnabled})
   `),
   check('auto_ownership_source_check', sql`${table.source} = 'user_declared' and ${table.verificationStatus} = 'unverified'`),
   check('auto_ownership_mileage_check', sql`${table.purchaseMileage} between 0 and 9999999 and ${table.saleMileage} between 0 and 9999999`),

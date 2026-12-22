@@ -53,7 +53,8 @@
 .empty,
 .card,
 .metric,
-.passportCard {
+.passportCard,
+.ratingCard {
   border: 1px solid var(--divider);
   border-radius: var(--radius-card);
   background: var(--surface);
@@ -755,8 +756,88 @@
   font-weight: 740;
 }
 
+.ratingCard {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  transition: transform 0.12s ease, border-color 0.14s ease;
+}
+
+.ratingCard:hover {
+  border-color: var(--primary);
+}
+
+.ratingCard:active {
+  transform: scale(0.99);
+}
+
+.ratingSpeedo {
+  color: var(--ink);
+}
+
+.ratingBody {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ratingTop {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ratingTitle {
+  font-size: 0.86rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.ratingBadge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 740;
+  font-variant-numeric: tabular-nums;
+}
+
+.ratingBadge[data-active] {
+  background: var(--positive-surface);
+  color: var(--positive-ink);
+}
+
+.ratingMeta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ratingAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--primary-ink);
+  font-size: 0.78rem;
+  font-weight: 740;
+}
+
+@media (max-width: 480px) {
+  .ratingAction span {
+    display: none;
+  }
+}
+
 /* Progressive reveal as the viewport / passport card grows taller */
-@container passport (min-height: 235px) {
+@container passport (min-height: 295px) {
   .passportDetails {
     justify-content: space-between;
     padding: 12px 14px;
@@ -771,7 +852,7 @@
   }
 }
 
-@container passport (min-height: 315px) {
+@container passport (min-height: 365px) {
   .passportHero {
     gap: 12px;
     padding: 15px 16px;
@@ -791,7 +872,7 @@
   }
 }
 
-@container passport (min-height: 400px) {
+@container passport (min-height: 450px) {
   .passportDetails {
     padding: 14px 16px;
     gap: 12px;

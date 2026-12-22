@@ -950,3 +950,70 @@
     display: none;
   }
 }
+
+.seasonStrip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 2px;
+  padding: 9px 11px;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 9%);
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.seasonStrip:hover {
+  background: rgb(255 255 255 / 15%);
+}
+
+.seasonScoreBadge {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 1px;
+  min-width: 52px;
+  padding: 5px 7px;
+  border-radius: 11px;
+  background: rgb(15 23 42 / 55%);
+  font-size: 0.94rem;
+  font-weight: 860;
+  font-variant-numeric: tabular-nums;
+}
+
+.seasonScoreBadge small {
+  color: rgb(226 232 240 / 68%);
+  font-size: 0.64rem;
+  font-weight: 600;
+}
+
+.seasonStripBody {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.seasonStripBody strong {
+  font-size: 0.82rem;
+  font-weight: 760;
+  line-height: 1.2;
+}
+
+.seasonStripBody strong em {
+  font-style: normal;
+  color: #6ee7b7;
+}
+
+.seasonStripBody small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgb(226 232 240 / 76%);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 
 import type { AuthSessionDto } from '@/entities/session';
 import { formatMoscowTimestamp } from '@/shared/lib/calendar-date';
+import { startNavigationLoading, trackRequestLoading } from '@/shared/lib/loading';
 
 import styles from './profile.module.css';
 
@@ -73,19 +74,22 @@ export function SessionSettings({ initialResult }: SessionSettingsProps) {
     setBusy(true);
     setError('');
     try {
-      const response = await fetch('/api/profile/sessions/' + encodeURIComponent(session.id), {
-        method: 'DELETE',
+      await trackRequestLoading(async () => {
+        const response = await fetch('/api/profile/sessions/' + encodeURIComponent(session.id), {
+          method: 'DELETE',
+        });
+        if (!response.ok) {
+          const payload: unknown = await response.json().catch(() => null);
+          setError(readErrorPayload(payload, 'Не удалось завершить сеанс. Попробуйте ещё раз.').message);
+          return;
+        }
+        if (session.isCurrent) {
+          startNavigationLoading('/login', { fullReload: true });
+          window.location.replace('/login');
+          return;
+        }
+        setResult(await loadSessions());
       });
-      if (!response.ok) {
-        const payload: unknown = await response.json().catch(() => null);
-        setError(readErrorPayload(payload, 'Не удалось завершить сеанс. Попробуйте ещё раз.').message);
-        return;
-      }
-      if (session.isCurrent) {
-        window.location.replace('/login');
-        return;
-      }
-      setResult(await loadSessions());
     } catch {
       setError('Не удалось завершить сеанс. Попробуйте ещё раз.');
     } finally {

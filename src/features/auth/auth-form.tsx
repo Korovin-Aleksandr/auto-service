@@ -13,6 +13,7 @@ import {
   signInSchema,
   signUpSchema,
 } from '@/entities/session';
+import { startNavigationLoading, trackRequestLoading } from '@/shared/lib/loading';
 import { localHref } from '@/shared/lib/local-href';
 import { Field, Submit } from '@/shared/ui/form-field';
 
@@ -90,30 +91,34 @@ export function AuthForm({ mode, token, onSuccess }: AuthFormProps) {
     setNotice('');
     setError('');
     try {
-      const response = await fetch('/api/auth/' + config.endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+      await trackRequestLoading(async () => {
+        const response = await fetch('/api/auth/' + config.endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        });
+        if (!response.ok) {
+          const payload: unknown = await response.json().catch(() => null);
+          const message = payload && typeof payload === 'object' && 'message' in payload && typeof payload.message === 'string'
+            ? payload.message
+            : 'Не удалось выполнить запрос.';
+          setError(message);
+          return;
+        }
+        if (mode === 'login') {
+          const payload: unknown = await response.json().catch(() => null);
+          const target = payload && typeof payload === 'object' && 'redirectTo' in payload && typeof payload.redirectTo === 'string'
+            ? localHref(payload.redirectTo)
+            : undefined;
+          const nextHref = target ?? '/garage';
+          startNavigationLoading(nextHref, { fullReload: true });
+          window.location.replace(nextHref);
+          return;
+        }
+        reset();
+        setNotice(config.success);
+        onSuccess?.();
       });
-      if (!response.ok) {
-        const payload: unknown = await response.json().catch(() => null);
-        const message = payload && typeof payload === 'object' && 'message' in payload && typeof payload.message === 'string'
-          ? payload.message
-          : 'Не удалось выполнить запрос.';
-        setError(message);
-        return;
-      }
-      if (mode === 'login') {
-        const payload: unknown = await response.json().catch(() => null);
-        const target = payload && typeof payload === 'object' && 'redirectTo' in payload && typeof payload.redirectTo === 'string'
-          ? localHref(payload.redirectTo)
-          : undefined;
-        window.location.replace(target ?? '/garage');
-        return;
-      }
-      reset();
-      setNotice(config.success);
-      onSuccess?.();
     } catch {
       setError('Не удалось связаться с сервером. Попробуйте ещё раз.');
     }

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useId, useRef, useState } from 'react';
 
 import { RequestError, sendJson } from '@/shared/lib/json-request';
+import { startNavigationLoading, trackRequestLoading } from '@/shared/lib/loading';
 
 import styles from './fuel-form.module.css';
 
@@ -20,10 +21,13 @@ export function RemoveFuel({ apiUrl, returnUrl, version, hasOdometer }: { apiUrl
     setBusy(true);
     setErrorMessage('');
     try {
-      await sendJson(apiUrl, 'DELETE', { version });
-      dialog.current?.close();
-      router.replace(returnUrl);
-      router.refresh();
+      await trackRequestLoading(async () => {
+        await sendJson(apiUrl, 'DELETE', { version });
+        dialog.current?.close();
+        startNavigationLoading(returnUrl);
+        router.replace(returnUrl);
+        router.refresh();
+      });
     } catch (error) {
       setErrorMessage(error instanceof RequestError ? error.message : 'Не удалось удалить заправку.');
     } finally {

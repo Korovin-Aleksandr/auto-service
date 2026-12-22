@@ -13,6 +13,7 @@ import {
 import { applyRequestError } from '@/shared/lib/form-errors';
 import { withQueryParam } from '@/shared/lib/local-href';
 import { sendJson } from '@/shared/lib/json-request';
+import { startNavigationLoading, trackRequestLoading } from '@/shared/lib/loading';
 import { formatPriceInput } from '@/shared/lib/ruble-amount';
 import { Field, Submit } from '@/shared/ui/form-field';
 
@@ -90,29 +91,33 @@ export function EventForm({
     setConflict('');
     clearErrors();
     try {
-      const base = `/api/autos/${autoId}/events`;
-      const query = `?ownershipId=${ownershipId}`;
-      let id: string;
-      if (event) {
-        if (formState.isDirty) {
-          await sendJson(`${base}/${event.id}${query}`, 'PATCH', {
-            ...values, version: currentVersion.current, confirmMileage,
-          });
-          currentVersion.current += 1;
-          reset(values);
+      await trackRequestLoading(async () => {
+        const base = `/api/autos/${autoId}/events`;
+        const query = `?ownershipId=${ownershipId}`;
+        let id: string;
+        if (event) {
+          if (formState.isDirty) {
+            await sendJson(`${base}/${event.id}${query}`, 'PATCH', {
+              ...values, version: currentVersion.current, confirmMileage,
+            });
+            currentVersion.current += 1;
+            reset(values);
+          }
+          if (hasExtraChanges && onSaveExtra) {
+            await onSaveExtra();
+          }
+          id = event.id;
+        } else {
+          requestId.current ??= crypto.randomUUID();
+          const result = await sendJson(base + query, 'POST', { ...values, requestId: requestId.current, confirmMileage });
+          id = eventIdResponse.parse(result).id;
         }
-        if (hasExtraChanges && onSaveExtra) {
-          await onSaveExtra();
-        }
-        id = event.id;
-      } else {
-        requestId.current ??= crypto.randomUUID();
-        const result = await sendJson(base + query, 'POST', { ...values, requestId: requestId.current, confirmMileage });
-        id = eventIdResponse.parse(result).id;
-      }
-      startTransition(() => {
-        router.replace(withQueryParam(eventUrl(autoId, ownershipId, '/' + id), 'returnTo', returnTo));
-        router.refresh();
+        const targetHref = withQueryParam(eventUrl(autoId, ownershipId, '/' + id), 'returnTo', returnTo);
+        startNavigationLoading(targetHref);
+        startTransition(() => {
+          router.replace(targetHref);
+          router.refresh();
+        });
       });
     } catch (error) {
       submitting.current = false;
