@@ -37,7 +37,7 @@ export function FuelDetails({ auto, record, attachments, returnTo, result }: Fue
   return <div className={styles.screen}>
     <div className={styles.toolbar}>
       <HistoryAuto auto={auto} periods={[]} href={fuelUrl} />
-      {auto.status === 'active' && <Link className={styles.primary}
+      {auto.status === 'active' && record.canEdit !== false && <Link className={styles.primary}
         href={fuelUrl(auto.id, auto.ownershipId, { returnTo, recordId: record.id, edit: record.id })}>
         <Pencil size={17} aria-hidden="true" /> Редактировать
       </Link>}
@@ -45,7 +45,10 @@ export function FuelDetails({ auto, record, attachments, returnTo, result }: Fue
     {result && <p className={styles.success} role="status">{resultMessages[result]}</p>}
     <section className={styles.panel}>
       <h2>Заправка · {fuelTypeNames[record.fuelType]}</h2>
-      <p className={styles.muted}><time dateTime={record.refueledAt}>{formatMoscowTimestamp(record.refueledAt)}</time></p>
+      <p className={styles.muted}>
+        {auto.hasCoauthors && record.authorName ? record.authorName + ' · ' : ''}
+        <time dateTime={record.refueledAt}>{formatMoscowTimestamp(record.refueledAt)}</time>
+      </p>
       <dl className={styles.details}>
         <div><dt>Оплачено</dt><dd>{formatRubles(record.refuelingCost)}</dd></div>
         <div><dt>Количество</dt><dd>{liters(record.liters)}</dd></div>

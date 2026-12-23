@@ -21,7 +21,7 @@ async function RatingContent({ params, searchParams }: PageProps<'/garage/[autoI
         data={data}
         autoId={item.id}
         autoLabel={autoLabel}
-        isActiveOwnership={item.status === 'active'}
+        isActiveOwnership={item.status === 'active' && item.accessRole === 'owner'}
       />
     </>
   );

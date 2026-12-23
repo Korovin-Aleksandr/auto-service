@@ -32,6 +32,9 @@ async function FuelContent({ params, searchParams }: PageProps<'/garage/[autoId]
           listAttachments(scope, { fuelRecordId: id.data }),
         ])
         : [undefined, undefined];
+      if (record && record.canEdit === false) {
+        return <FuelDetails {...{ auto, returnTo, record, attachments }} />;
+      }
       const now = new Date();
       const today = garageDate(now);
       const initialTime = record?.refueledAt ?? now.toISOString();

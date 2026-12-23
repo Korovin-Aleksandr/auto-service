@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, desc, eq, gt, lt, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
 
 import {
   calculateSeasonScore,
@@ -20,6 +20,7 @@ import {
 import { getDb, type Transaction } from '@/server/db';
 import {
   auto,
+  autoAccessMember,
   autoAchievement,
   autoBrand,
   autoModel,
@@ -528,7 +529,21 @@ async function assertUserHasAutoAccess(userId: string, autoId: string) {
   const [ownership] = await getDb()
     .select({ id: autoOwnership.id })
     .from(autoOwnership)
-    .where(and(eq(autoOwnership.userId, userId), eq(autoOwnership.autoId, autoId)))
+    .leftJoin(
+      autoAccessMember,
+      and(
+        eq(autoAccessMember.ownershipId, autoOwnership.id),
+        eq(autoAccessMember.userId, userId),
+        eq(autoAccessMember.status, 'active'),
+      ),
+    )
+    .where(and(
+      eq(autoOwnership.autoId, autoId),
+      or(
+        eq(autoOwnership.userId, userId),
+        and(eq(autoOwnership.status, 'active'), isNotNull(autoAccessMember.id)),
+      ),
+    ))
     .limit(1);
   if (!ownership) throw inaccessible();
 }

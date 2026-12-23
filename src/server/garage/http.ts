@@ -16,7 +16,14 @@ import {
   createAuto, editAuto, finishOwnership, listAutos, listOwnerships, selectPrimaryAuto, setAutoRatingVisibility,
 } from './autos';
 import { listBrands, listModels, saveCatalogItem } from './catalog';
+import {
+  acceptInvite, createAutoInvite, leaveSharedAuto, listAutoCoauthors, previewInvite,
+  revokeAutoInvite, revokeAutoMember,
+} from './coauthors';
+import { checkInvitePreviewRateLimit } from './invite-rate-limit';
 import { getProfile } from './profile';
+
+const clearInviteCookieHeader = 'auto_invite_token=; Path=/; Max-Age=0; SameSite=Lax';
 
 export async function handleGarageRequest(request: Request, action: (actor: GarageActor) => Promise<Response>) {
   await connection();
@@ -146,5 +153,60 @@ export function patchProfile(request: Request) {
     const input = await readGarageBody(request, editProfileSchema);
     const response = await getAuth().api.updateUser({ headers: request.headers, body: input, asResponse: true });
     return adaptAuthResponse(response);
+  });
+}
+
+export function getAutoMembers(request: Request, autoId: string) {
+  return handleGarageRequest(request, async (actor) => authJson(await listAutoCoauthors(actor.id, garageId(autoId))));
+}
+
+export function postAutoInvite(request: Request, autoId: string) {
+  return handleGarageRequest(request, async (actor) => {
+    const invite = await createAutoInvite(actor.id, garageId(autoId), getAuthOrigin());
+    return authJson(invite, { status: 201 });
+  });
+}
+
+export function deleteAutoInvite(request: Request, autoId: string, inviteId: string) {
+  return handleGarageRequest(request, async (actor) => {
+    await revokeAutoInvite(actor.id, garageId(autoId), garageId(inviteId));
+    return authJson({ success: true });
+  });
+}
+
+export function deleteAutoMember(request: Request, autoId: string, memberId: string) {
+  return handleGarageRequest(request, async (actor) => {
+    await revokeAutoMember(actor.id, garageId(autoId), garageId(memberId));
+    return authJson({ success: true });
+  });
+}
+
+export function postLeaveAuto(request: Request, autoId: string) {
+  return handleGarageRequest(request, async (actor) => {
+    await leaveSharedAuto(actor.id, garageId(autoId));
+    return authJson({ success: true });
+  });
+}
+
+export async function getInvitePreview(request: Request, token: string) {
+  await connection();
+  try {
+    checkInvitePreviewRateLimit(request);
+    return authJson(await previewInvite(token));
+  } catch (error) {
+    if (error instanceof GarageError) {
+      return authJson({ code: error.code, message: error.message }, { status: error.status });
+    }
+    console.error('[garage] Ошибка проверки приглашения.');
+    return authJson({ code: 'INTERNAL_ERROR', message: 'Произошла ошибка. Попробуйте позже.' }, { status: 500 });
+  }
+}
+
+export function postAcceptInvite(request: Request, token: string) {
+  return handleGarageRequest(request, async (actor) => {
+    const result = await acceptInvite(actor.id, token);
+    const headers = new Headers();
+    headers.append('Set-Cookie', clearInviteCookieHeader);
+    return authJson(result, { headers });
   });
 }

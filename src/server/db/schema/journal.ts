@@ -19,7 +19,7 @@ export const autoEvent = pgTable('auto_events', {
   id: uuid('id').defaultRandom().primaryKey(),
   autoId: uuid('auto_id').notNull(),
   ownershipId: uuid('ownership_id').notNull(),
-  authorId: text('author_id').notNull(),
+  authorId: text('author_id').notNull().references(() => user.id),
   categoryId: text('category_id').$type<EventCategoryId>().notNull().references(() => eventCategory.id),
   title: varchar('title', { length: 150 }).notNull(),
   description: varchar('description', { length: 500 }),
@@ -34,10 +34,10 @@ export const autoEvent = pgTable('auto_events', {
 }, (table) => [
   foreignKey({
     name: 'auto_event_ownership_fk',
-    columns: [table.ownershipId, table.autoId, table.authorId],
-    foreignColumns: [autoOwnership.id, autoOwnership.autoId, autoOwnership.userId],
+    columns: [table.ownershipId, table.autoId],
+    foreignColumns: [autoOwnership.id, autoOwnership.autoId],
   }),
-  unique('auto_event_context_key').on(table.id, table.ownershipId, table.autoId, table.authorId),
+  unique('auto_event_context_key').on(table.id, table.ownershipId, table.autoId),
   index('auto_event_history_idx').on(table.ownershipId, table.eventDate, table.createdAt, table.id),
   index('auto_event_auto_created_idx').on(table.autoId, table.createdAt),
   index('auto_event_author_created_idx').on(table.authorId, table.createdAt),
@@ -85,7 +85,7 @@ export const mileageRecord = pgTable('mileage_records', {
   id: uuid('id').defaultRandom().primaryKey(),
   autoId: uuid('auto_id').notNull(),
   ownershipId: uuid('ownership_id').notNull(),
-  authorId: text('author_id').notNull(),
+  authorId: text('author_id').notNull().references(() => user.id),
   eventId: uuid('event_id').unique(),
   fuelRecordId: uuid('fuel_record_id').unique(),
   mileage: integer('mileage').notNull(),
@@ -98,18 +98,18 @@ export const mileageRecord = pgTable('mileage_records', {
 }, (table) => [
   foreignKey({
     name: 'mileage_ownership_fk',
-    columns: [table.ownershipId, table.autoId, table.authorId],
-    foreignColumns: [autoOwnership.id, autoOwnership.autoId, autoOwnership.userId],
+    columns: [table.ownershipId, table.autoId],
+    foreignColumns: [autoOwnership.id, autoOwnership.autoId],
   }),
   foreignKey({
     name: 'mileage_event_fk',
-    columns: [table.eventId, table.ownershipId, table.autoId, table.authorId],
-    foreignColumns: [autoEvent.id, autoEvent.ownershipId, autoEvent.autoId, autoEvent.authorId],
+    columns: [table.eventId, table.ownershipId, table.autoId],
+    foreignColumns: [autoEvent.id, autoEvent.ownershipId, autoEvent.autoId],
   }).onDelete('cascade'),
   foreignKey({
     name: 'mileage_fuel_fk',
-    columns: [table.fuelRecordId, table.ownershipId, table.autoId, table.authorId],
-    foreignColumns: [fuelRecord.id, fuelRecord.ownershipId, fuelRecord.autoId, fuelRecord.authorId],
+    columns: [table.fuelRecordId, table.ownershipId, table.autoId],
+    foreignColumns: [fuelRecord.id, fuelRecord.ownershipId, fuelRecord.autoId],
   }).onDelete('cascade'),
   index('mileage_history_idx').on(
     table.ownershipId,

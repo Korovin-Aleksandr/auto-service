@@ -18,4 +18,6 @@ export type ExpenseDto = {
   source: ExpenseSource;
   sourceUrl: string | null;
   version: number;
+  authorName?: string;
+  canEdit?: boolean;
 };

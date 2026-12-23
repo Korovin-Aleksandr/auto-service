@@ -42,7 +42,10 @@ export function ExpenseDetails({ auto, record, attachments }: {
     <h2>{record.title}</h2>
     <dl>
       <dt>Сумма</dt><dd>{formatRubles(record.amount)}</dd>
-      <dt>Дата</dt><dd><time dateTime={record.expenseDate}>{formatCalendarDate(record.expenseDate)}</time></dd>
+      <dt>Дата</dt><dd>
+        {auto.hasCoauthors && record.authorName ? record.authorName + ' · ' : ''}
+        <time dateTime={record.expenseDate}>{formatCalendarDate(record.expenseDate)}</time>
+      </dd>
       <dt>Категория</dt><dd>{expenseCategoryNames[record.categoryId]}</dd>
     </dl>
     {record.description && <p>{record.description}</p>}

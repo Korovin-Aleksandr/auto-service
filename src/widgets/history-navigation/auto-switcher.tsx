@@ -13,6 +13,7 @@ export type AutoSwitcherOption = {
   label: string;
   licensePlate: string;
   isPrimary: boolean;
+  accessRole?: 'owner' | 'editor';
   href: string;
 };
 
@@ -65,7 +66,11 @@ export function AutoSwitcher({
             >
               <span className={styles.switcherCopy}>
                 <strong>{item.label}</strong>
-                <small>{item.licensePlate}{item.isPrimary ? ' · Основной' : ''}</small>
+                <small>
+                  {item.licensePlate}
+                  {item.isPrimary ? ' · Основной' : ''}
+                  {item.accessRole === 'editor' ? ' · Совместный' : ''}
+                </small>
               </span>
               {selected && <Check size={18} className={styles.switcherCheck} aria-hidden="true" />}
             </Link>

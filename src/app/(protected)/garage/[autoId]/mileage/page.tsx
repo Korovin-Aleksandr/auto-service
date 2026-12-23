@@ -25,6 +25,7 @@ async function MileageContent({ params, searchParams }: PageProps<'/garage/[auto
     if (!id.success) notFound();
     const record = await readMileageRecord(scope, id.data);
     if (record?.source !== 'manual') notFound();
+    if (record.canEdit === false) redirect(returnUrl);
     return <MileageEditor auto={item} today={garageToday()} returnUrl={returnUrl} record={record} />;
   }
 

@@ -82,6 +82,7 @@ export const autoOwnership = pgTable('auto_ownerships', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull(),
 }, (table) => [
   unique('auto_ownership_context_key').on(table.id, table.autoId, table.userId),
+  unique('auto_ownership_period_auto_key').on(table.id, table.autoId),
   uniqueIndex('auto_ownership_active_auto_key').on(table.autoId).where(sql`${table.status} = 'active'`),
   uniqueIndex('auto_ownership_active_license_plate_key').on(table.licensePlate).where(sql`${table.status} = 'active'`),
   uniqueIndex('auto_ownership_primary_user_key').on(table.userId).where(sql`${table.isPrimary}`),
@@ -122,4 +123,62 @@ export const autoLicensePlateHistory = pgTable('auto_license_plate_history', {
   index('auto_license_plate_history_auto_idx').on(table.autoId, table.effectiveFrom),
   check('auto_license_plate_history_format', sql`${table.licensePlate} ~ '^[ABEKMHOPCTYX][0-9]{3}[ABEKMHOPCTYX]{2}[0-9]{2,3}$'`),
   check('auto_license_plate_history_range', sql`${table.effectiveTo} is null or ${table.effectiveTo} >= ${table.effectiveFrom}`),
+]);
+
+export const autoAccessMember = pgTable('auto_access_members', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ownershipId: uuid('ownership_id').notNull(),
+  autoId: uuid('auto_id').notNull(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  status: text('status', { enum: ['active', 'revoked', 'left'] }).default('active').notNull(),
+  isPrimary: boolean('is_primary').default(false).notNull(),
+  invitedByUserId: text('invited_by_user_id').notNull().references(() => user.id),
+  joinedAt: timestamp('joined_at', { withTimezone: true }).defaultNow().notNull(),
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull(),
+}, (table) => [
+  foreignKey({
+    name: 'auto_access_member_ownership_fk',
+    columns: [table.ownershipId, table.autoId],
+    foreignColumns: [autoOwnership.id, autoOwnership.autoId],
+  }).onDelete('cascade'),
+  uniqueIndex('auto_access_member_active_key')
+    .on(table.ownershipId, table.userId)
+    .where(sql`${table.status} = 'active'`),
+  uniqueIndex('auto_access_member_primary_user_key')
+    .on(table.userId)
+    .where(sql`${table.isPrimary}`),
+  index('auto_access_member_user_active_idx')
+    .on(table.userId, table.joinedAt.desc())
+    .where(sql`${table.status} = 'active'`),
+  index('auto_access_member_ownership_idx').on(table.ownershipId, table.status),
+  check('auto_access_member_status_check', sql`
+    (${table.status} = 'active' and ${table.endedAt} is null)
+    or (${table.status} in ('revoked', 'left') and ${table.endedAt} is not null and not ${table.isPrimary})
+  `),
+]);
+
+export const autoAccessInvite = pgTable('auto_access_invites', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ownershipId: uuid('ownership_id').notNull(),
+  autoId: uuid('auto_id').notNull(),
+  createdByUserId: text('created_by_user_id').notNull().references(() => user.id),
+  tokenHash: varchar('token_hash', { length: 64 }).notNull().unique(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedByUserId: text('used_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  foreignKey({
+    name: 'auto_access_invite_ownership_fk',
+    columns: [table.ownershipId, table.autoId],
+    foreignColumns: [autoOwnership.id, autoOwnership.autoId],
+  }).onDelete('cascade'),
+  index('auto_access_invite_ownership_idx').on(table.ownershipId, table.createdAt),
+  check('auto_access_invite_state_check', sql`
+    (${table.usedAt} is null and ${table.usedByUserId} is null)
+    or (${table.usedAt} is not null and ${table.usedByUserId} is not null and ${table.revokedAt} is null)
+  `),
 ]);

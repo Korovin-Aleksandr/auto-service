@@ -2,14 +2,20 @@ import 'server-only';
 
 import { and, eq } from 'drizzle-orm';
 
-import { autoIdSchema } from '@/entities/auto';
+import { autoIdSchema, type AutoAccessRole } from '@/entities/auto';
 import type { Transaction } from '@/server/db';
-import { autoOwnership } from '@/server/db/schema';
+import { autoAccessMember, autoOwnership } from '@/server/db/schema';
 
 import { GarageError, inaccessible } from './access';
 import { garageDate, garageToday, listOwnerships } from './autos';
 
-export type MileageScope = { autoId: string; ownershipId: string; userId: string };
+export type MileageScope = {
+  autoId: string;
+  ownershipId: string;
+  userId: string;
+  accessRole?: AutoAccessRole;
+};
+
 export type OwnershipDateBounds = { startedAt: string; endedAt: string | null };
 
 export async function getHistoryAuto(userId: string, autoId: unknown, ownershipId?: unknown) {
@@ -21,19 +27,71 @@ export async function getHistoryAuto(userId: string, autoId: unknown, ownershipI
     ? periods.find((period) => period.ownershipId === parsedPeriod.data)
     : periods.find((period) => period.status === 'active') ?? periods[0];
   if (!item) throw inaccessible();
-  return { item, periods, scope: { userId, autoId: item.id, ownershipId: item.ownershipId } };
+  return {
+    item,
+    periods,
+    scope: {
+      userId,
+      autoId: item.id,
+      ownershipId: item.ownershipId,
+      accessRole: item.accessRole,
+    } satisfies MileageScope,
+  };
+}
+
+export function canMutateRecord(
+  accessRole: AutoAccessRole | undefined,
+  recordAuthorId: string,
+  actorUserId: string,
+): boolean {
+  if ((accessRole ?? 'owner') === 'owner') return true;
+  return recordAuthorId === actorUserId;
+}
+
+export function assertCanMutateRecord(
+  accessRole: AutoAccessRole,
+  recordAuthorId: string,
+  actorUserId: string,
+) {
+  if (canMutateRecord(accessRole, recordAuthorId, actorUserId)) return;
+  throw new GarageError(403, 'FORBIDDEN', 'Соавтор может редактировать и удалять только свои записи.');
 }
 
 export async function lockHistoryPeriod(tx: Transaction, scope: MileageScope) {
-  const [period] = await tx.select({ status: autoOwnership.status, startedAt: autoOwnership.startedAt })
-    .from(autoOwnership).where(and(
-      eq(autoOwnership.id, scope.ownershipId), eq(autoOwnership.autoId, scope.autoId), eq(autoOwnership.userId, scope.userId),
-    )).for('update');
+  const [period] = await tx
+    .select({
+      id: autoOwnership.id,
+      userId: autoOwnership.userId,
+      status: autoOwnership.status,
+      startedAt: autoOwnership.startedAt,
+    })
+    .from(autoOwnership)
+    .where(and(eq(autoOwnership.id, scope.ownershipId), eq(autoOwnership.autoId, scope.autoId)))
+    .for('update');
   if (!period) throw inaccessible();
+
+  let accessRole: AutoAccessRole;
+  if (period.userId === scope.userId) {
+    accessRole = 'owner';
+  } else {
+    const [member] = await tx
+      .select({ id: autoAccessMember.id })
+      .from(autoAccessMember)
+      .where(and(
+        eq(autoAccessMember.ownershipId, period.id),
+        eq(autoAccessMember.userId, scope.userId),
+        eq(autoAccessMember.status, 'active'),
+      ))
+      .limit(1);
+    if (!member) throw inaccessible();
+    accessRole = 'editor';
+  }
+
   if (period.status === 'ended') {
     throw new GarageError(403, 'OWNERSHIP_ENDED', 'В завершённом периоде доступен просмотр истории.');
   }
-  return { startedAt: period.startedAt };
+
+  return { startedAt: period.startedAt, accessRole, ownerUserId: period.userId };
 }
 
 export function assertHistoryDate(

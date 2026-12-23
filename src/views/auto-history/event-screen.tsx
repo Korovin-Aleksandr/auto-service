@@ -52,7 +52,7 @@ type EventScreenProps = {
 
 export function EventScreen({ auto, event, attachments, returnTo }: EventScreenProps) {
   const { id, ownershipId } = auto;
-  const editable = auto.status === 'active';
+  const editable = auto.status === 'active' && event.canEdit !== false;
   const journal = eventUrl(id, ownershipId);
   return <div className={styles.screen}>
     <section className={styles.panel}>
@@ -72,7 +72,10 @@ export function EventScreen({ auto, event, attachments, returnTo }: EventScreenP
       {event.description && <p className={styles.preline}>{event.description}</p>}
       {event.executionType !== 'unspecified' && <p>Способ выполнения · {executionTypes[event.executionType]}</p>}
       {event.serviceCenterName && <p>Сервис · {event.serviceCenterName}</p>}
-      <p className={styles.muted}>Внесено владельцем <time dateTime={event.createdAt}>{formatTimestamp(event.createdAt)}</time></p>
+      <p className={styles.muted}>
+        {auto.hasCoauthors && event.authorName ? event.authorName + ' · ' : ''}
+        <time dateTime={event.createdAt}>{formatTimestamp(event.createdAt)}</time>
+      </p>
     </section>
     {!!event.items.length && <section className={styles.panel}>
       <h2 className={styles.withIcon}><Package size={19} aria-hidden="true" /> Работы и запчасти</h2>
@@ -84,13 +87,16 @@ export function EventScreen({ auto, event, attachments, returnTo }: EventScreenP
     </section>}
     <section className={styles.panel}>
       <h2 className={styles.withIcon}><History size={19} aria-hidden="true" /> История изменений</h2>
-      {event.revisions.length ? event.revisions.map(({ id: revisionId, createdAt, previousData, newData }) => {
+      {event.revisions.length ? event.revisions.map(({ id: revisionId, createdAt, revisionAuthorName, previousData, newData }) => {
         const previous = snapshotFields(previousData);
         const changed = snapshotFields(newData).flatMap(([label, value], index) =>
           value === previous[index][1] ? [] : [{ label, previous: previous[index][1], value }]);
         const itemsChanged = JSON.stringify(previousData.items) !== JSON.stringify(newData.items);
         return <details key={revisionId} className={styles.revision}>
-          <summary><time dateTime={createdAt}>{formatTimestamp(createdAt)}</time> · Правка владельца</summary>
+          <summary>
+            {auto.hasCoauthors && revisionAuthorName ? revisionAuthorName + ' · ' : ''}
+            <time dateTime={createdAt}>{formatTimestamp(createdAt)}</time>
+          </summary>
           {changed.length > 0 && <dl className={styles.changes}>{changed.map(({ label, previous, value }) =>
             <div key={label}><dt>{label}</dt><dd>Было: {previous ?? '—'}</dd><dd>Стало: {value ?? '—'}</dd></div>)}
           </dl>}

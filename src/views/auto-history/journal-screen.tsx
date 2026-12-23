@@ -88,6 +88,7 @@ function JournalRow({ entry, auto, returnTo }: { entry: JournalEntry; auto: Owne
       <span className={styles.rowBody}>
         <strong>{entry.title}</strong>
         <span className={styles.muted}>
+          {auto.hasCoauthors && entry.authorName ? entry.authorName + ' · ' : ''}
           <time dateTime={entry.date}>{formatShortDate(entry.date)}</time>
           {entry.mileage !== null && ' · ' + formatMileage(entry.mileage)}
           {entry.historical && ' · До начала владения'}
@@ -156,7 +157,27 @@ export function JournalScreen({ auto, periods, activeAutos = [], entries, filter
         );
       }) : <section className={styles.panel}>
         <h2>{filtered || filters.page > 1 ? 'Записи не найдены' : 'Журнал пока пуст'}</h2>
-        {filtered && <p className={styles.muted}>Измените фильтры, чтобы увидеть больше записей.</p>}
+        <p className={styles.muted}>
+          {filtered || filters.page > 1
+            ? 'Попробуйте изменить параметры поиска или сбросить фильтры.'
+            : auto.status === 'active'
+              ? 'Добавьте первую заправку, ТО, ремонт или расход — вся история автомобиля соберётся здесь.'
+              : 'За этот завершённый период владения записей не было.'}
+        </p>
+        {(filtered || filters.page > 1) ? (
+          <Link href={eventUrl(auto.id, auto.ownershipId)} className={styles.secondary}>
+            Сбросить фильтры
+          </Link>
+        ) : auto.status === 'active' ? (
+          <div className={styles.toolbar}>
+            <Link href={withQueryParam(eventUrl(auto.id, auto.ownershipId, '/new'), 'returnTo', returnTo)} className={styles.primary}>
+              Добавить событие
+            </Link>
+            <Link href={withQueryParam(fuelUrl(auto.id, auto.ownershipId, { new: 1 }), 'returnTo', returnTo)} className={styles.secondary}>
+              Добавить заправку
+            </Link>
+          </div>
+        ) : null}
       </section>}
       <HistoryPagination page={filters.page} hasNext={hasNext} href={(page) => journalHref(auto, { ...filters, page })} />
     </div>

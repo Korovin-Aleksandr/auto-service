@@ -2,16 +2,16 @@ import 'server-only';
 
 import { randomUUID } from 'node:crypto';
 
-import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 
 import type { AttachmentDto, AttachmentFilters, AttachmentType, CropArea } from '@/entities/attachment';
 import { attachmentQuotas, isPhotoOnlyAttachmentType } from '@/entities/attachment';
-import { autoIdSchema } from '@/entities/auto';
+import { autoIdSchema, type AutoAccessRole } from '@/entities/auto';
 import { getDb, type Transaction } from '@/server/db';
-import { attachment, autoEvent, autoOwnership, expense, fuelRecord, user } from '@/server/db/schema';
+import { attachment, autoAccessMember, autoEvent, autoOwnership, expense, fuelRecord, user } from '@/server/db/schema';
 import { syncAutoCurrentSeasonScore } from '@/server/gamification';
 import { GarageError, inaccessible, type GarageActor } from '@/server/garage/access';
-import { lockHistoryPeriod, type MileageScope } from '@/server/garage/history-access';
+import { assertCanMutateRecord, lockHistoryPeriod, type MileageScope } from '@/server/garage/history-access';
 
 import { detectFileKind, processImage, validationError } from './processor';
 import { deleteObjects, putObject } from './s3';
@@ -65,7 +65,6 @@ function scopedAttachments(scope: MileageScope) {
   return sql`(
     ${attachment.autoId} = ${scope.autoId}::uuid
     and ${attachment.ownershipId} = ${scope.ownershipId}::uuid
-    and ${attachment.uploadedBy} = ${scope.userId}
   )`;
 }
 
@@ -91,9 +90,27 @@ export async function resolveAttachmentScope(
   if (!parsedAuto.success || !parsedPeriod.success) throw inaccessible();
 
   const periods = await getDb()
-    .select({ id: autoOwnership.id, status: autoOwnership.status })
+    .select({
+      id: autoOwnership.id,
+      status: autoOwnership.status,
+      ownerUserId: autoOwnership.userId,
+    })
     .from(autoOwnership)
-    .where(and(eq(autoOwnership.userId, userId), eq(autoOwnership.autoId, parsedAuto.data)))
+    .leftJoin(
+      autoAccessMember,
+      and(
+        eq(autoAccessMember.ownershipId, autoOwnership.id),
+        eq(autoAccessMember.userId, userId),
+        eq(autoAccessMember.status, 'active'),
+      ),
+    )
+    .where(and(
+      eq(autoOwnership.autoId, parsedAuto.data),
+      or(
+        eq(autoOwnership.userId, userId),
+        and(eq(autoOwnership.status, 'active'), isNotNull(autoAccessMember.id)),
+      ),
+    ))
     .orderBy(desc(autoOwnership.startedAt), desc(autoOwnership.createdAt));
 
   const selected = parsedPeriod.data
@@ -103,7 +120,12 @@ export async function resolveAttachmentScope(
   if (!selected) throw inaccessible();
   if (options?.requireActive && selected.status === 'ended') throw ownershipEndedError();
 
-  return { userId, autoId: parsedAuto.data, ownershipId: selected.id };
+  return {
+    userId,
+    autoId: parsedAuto.data,
+    ownershipId: selected.id,
+    accessRole: selected.ownerUserId === userId ? 'owner' : 'editor',
+  };
 }
 
 export async function listAttachments(scope: MileageScope, filters: AttachmentFilters) {
@@ -131,20 +153,32 @@ export async function getAttachmentForReadByIds(
   const parsedPeriod = autoIdSchema.optional().safeParse(ownershipId);
   if (!parsedAuto.success || !parsedPeriod.success) throw inaccessible();
 
-  const conditions: SQL[] = [
-    eq(attachment.id, id),
-    eq(attachment.autoId, parsedAuto.data),
-    eq(attachment.uploadedBy, userId),
-  ];
-  if (parsedPeriod.data) conditions.push(eq(attachment.ownershipId, parsedPeriod.data));
-
   const [row] = await getDb().select({
     id: attachment.id,
     storageKey: attachment.storageKey,
     thumbnailKey: attachment.thumbnailKey,
     mimeType: attachment.mimeType,
     fileName: attachment.fileName,
-  }).from(attachment).where(and(...conditions));
+  })
+    .from(attachment)
+    .innerJoin(autoOwnership, eq(autoOwnership.id, attachment.ownershipId))
+    .leftJoin(
+      autoAccessMember,
+      and(
+        eq(autoAccessMember.ownershipId, autoOwnership.id),
+        eq(autoAccessMember.userId, userId),
+        eq(autoAccessMember.status, 'active'),
+      ),
+    )
+    .where(and(
+      eq(attachment.id, id),
+      eq(attachment.autoId, parsedAuto.data),
+      parsedPeriod.data ? eq(attachment.ownershipId, parsedPeriod.data) : undefined,
+      or(
+        eq(autoOwnership.userId, userId),
+        and(eq(autoOwnership.status, 'active'), isNotNull(autoAccessMember.id)),
+      ),
+    ));
   if (!row) throw inaccessible();
 
   if (variant === 'thumbnail' && row.thumbnailKey) {
@@ -166,84 +200,113 @@ export async function getAttachmentForReadByIds(
 }
 
 /** Предварительная проверка доступа и квоты до обработки изображения и записи в S3. */
-async function precheckAttachmentTarget(scope: MileageScope, link: RecordLink) {
+async function precheckAttachmentTarget(scope: MileageScope, link: RecordLink, requireOwner = false) {
   const db = getDb();
-  const [period] = await db.select({ status: autoOwnership.status }).from(autoOwnership).where(and(
-    eq(autoOwnership.id, scope.ownershipId),
-    eq(autoOwnership.autoId, scope.autoId),
-    eq(autoOwnership.userId, scope.userId),
-  ));
+  const [period] = await db
+    .select({
+      id: autoOwnership.id,
+      status: autoOwnership.status,
+      ownerUserId: autoOwnership.userId,
+      memberId: autoAccessMember.id,
+    })
+    .from(autoOwnership)
+    .leftJoin(
+      autoAccessMember,
+      and(
+        eq(autoAccessMember.ownershipId, autoOwnership.id),
+        eq(autoAccessMember.userId, scope.userId),
+        eq(autoAccessMember.status, 'active'),
+      ),
+    )
+    .where(and(
+      eq(autoOwnership.id, scope.ownershipId),
+      eq(autoOwnership.autoId, scope.autoId),
+      or(
+        eq(autoOwnership.userId, scope.userId),
+        and(eq(autoOwnership.status, 'active'), isNotNull(autoAccessMember.id)),
+      ),
+    ));
   if (!period) throw inaccessible();
+  const accessRole: AutoAccessRole = period.ownerUserId === scope.userId ? 'owner' : 'editor';
+  if (requireOwner && accessRole !== 'owner') {
+    throw new GarageError(403, 'FORBIDDEN', 'Менять обложку автомобиля может только владелец.');
+  }
   if (period.status === 'ended') throw ownershipEndedError();
 
   if (link.eventId) {
     const [[row], [usage]] = await Promise.all([
-      db.select({ id: autoEvent.id }).from(autoEvent).where(and(
+      db.select({ id: autoEvent.id, authorId: autoEvent.authorId }).from(autoEvent).where(and(
         eq(autoEvent.id, link.eventId), eq(autoEvent.autoId, scope.autoId),
-        eq(autoEvent.ownershipId, scope.ownershipId), eq(autoEvent.authorId, scope.userId),
+        eq(autoEvent.ownershipId, scope.ownershipId),
       )),
       db.select({ count: sql<number>`count(*)::int` }).from(attachment)
         .where(and(scopedAttachments(scope), eq(attachment.eventId, link.eventId))),
     ]);
     if (!row) throw inaccessible();
+    assertCanMutateRecord(accessRole, row.authorId, scope.userId);
     if (usage.count >= attachmentQuotas.event) throw attachmentLimitError(attachmentQuotas.event);
     return;
   }
 
   if (link.fuelRecordId) {
     const [[row], [usage]] = await Promise.all([
-      db.select({ id: fuelRecord.id }).from(fuelRecord).where(and(
+      db.select({ id: fuelRecord.id, authorId: fuelRecord.authorId }).from(fuelRecord).where(and(
         eq(fuelRecord.id, link.fuelRecordId), eq(fuelRecord.autoId, scope.autoId),
-        eq(fuelRecord.ownershipId, scope.ownershipId), eq(fuelRecord.authorId, scope.userId),
+        eq(fuelRecord.ownershipId, scope.ownershipId),
       )),
       db.select({ count: sql<number>`count(*)::int` }).from(attachment)
         .where(and(scopedAttachments(scope), eq(attachment.fuelRecordId, link.fuelRecordId))),
     ]);
     if (!row) throw inaccessible();
+    assertCanMutateRecord(accessRole, row.authorId, scope.userId);
     if (usage.count >= attachmentQuotas.fuelRecord) throw attachmentLimitError(attachmentQuotas.fuelRecord);
     return;
   }
 
   if (link.expenseId) {
     const [[row], [usage]] = await Promise.all([
-      db.select({ id: expense.id }).from(expense).where(and(
+      db.select({ id: expense.id, authorId: expense.authorId }).from(expense).where(and(
         eq(expense.id, link.expenseId), eq(expense.autoId, scope.autoId),
-        eq(expense.ownershipId, scope.ownershipId), eq(expense.authorId, scope.userId),
+        eq(expense.ownershipId, scope.ownershipId),
         eq(expense.source, 'manual'),
       )),
       db.select({ count: sql<number>`count(*)::int` }).from(attachment)
         .where(and(scopedAttachments(scope), eq(attachment.expenseId, link.expenseId))),
     ]);
     if (!row) throw inaccessible();
+    assertCanMutateRecord(accessRole, row.authorId, scope.userId);
     if (usage.count >= attachmentQuotas.expense) throw attachmentLimitError(attachmentQuotas.expense);
   }
 }
 
 /** Проверяет, что запись принадлежит периоду, и блокирует её для транзакционной квоты. */
-async function lockTargetRecord(tx: Transaction, scope: MileageScope, link: RecordLink) {
+async function lockTargetRecord(tx: Transaction, scope: MileageScope, accessRole: AutoAccessRole, link: RecordLink) {
   if (link.eventId) {
-    const [row] = await tx.select({ id: autoEvent.id }).from(autoEvent).where(and(
+    const [row] = await tx.select({ id: autoEvent.id, authorId: autoEvent.authorId }).from(autoEvent).where(and(
       eq(autoEvent.id, link.eventId), eq(autoEvent.autoId, scope.autoId),
-      eq(autoEvent.ownershipId, scope.ownershipId), eq(autoEvent.authorId, scope.userId),
+      eq(autoEvent.ownershipId, scope.ownershipId),
     )).for('update');
     if (!row) throw inaccessible();
+    assertCanMutateRecord(accessRole, row.authorId, scope.userId);
     return { field: attachment.eventId, value: link.eventId, quota: attachmentQuotas.event };
   }
   if (link.fuelRecordId) {
-    const [row] = await tx.select({ id: fuelRecord.id }).from(fuelRecord).where(and(
+    const [row] = await tx.select({ id: fuelRecord.id, authorId: fuelRecord.authorId }).from(fuelRecord).where(and(
       eq(fuelRecord.id, link.fuelRecordId), eq(fuelRecord.autoId, scope.autoId),
-      eq(fuelRecord.ownershipId, scope.ownershipId), eq(fuelRecord.authorId, scope.userId),
+      eq(fuelRecord.ownershipId, scope.ownershipId),
     )).for('update');
     if (!row) throw inaccessible();
+    assertCanMutateRecord(accessRole, row.authorId, scope.userId);
     return { field: attachment.fuelRecordId, value: link.fuelRecordId, quota: attachmentQuotas.fuelRecord };
   }
   if (link.expenseId) {
-    const [row] = await tx.select({ id: expense.id }).from(expense).where(and(
+    const [row] = await tx.select({ id: expense.id, authorId: expense.authorId }).from(expense).where(and(
       eq(expense.id, link.expenseId), eq(expense.autoId, scope.autoId),
-      eq(expense.ownershipId, scope.ownershipId), eq(expense.authorId, scope.userId),
+      eq(expense.ownershipId, scope.ownershipId),
       eq(expense.source, 'manual'),
     )).for('update');
     if (!row) throw inaccessible();
+    assertCanMutateRecord(accessRole, row.authorId, scope.userId);
     return { field: attachment.expenseId, value: link.expenseId, quota: attachmentQuotas.expense };
   }
   return null;
@@ -304,8 +367,8 @@ export async function uploadAttachment(scope: MileageScope, input: UploadInput, 
   let created: AttachmentRow;
   try {
     created = await getDb().transaction(async (tx) => {
-      await lockHistoryPeriod(tx, scope);
-      const target = await lockTargetRecord(tx, scope, link);
+      const period = await lockHistoryPeriod(tx, scope);
+      const target = await lockTargetRecord(tx, scope, period.accessRole, link);
       if (target) {
         const [usage] = await tx.select({ count: sql<number>`count(*)::int` }).from(attachment)
           .where(and(scopedAttachments(scope), eq(target.field, target.value)));
@@ -338,7 +401,33 @@ export async function uploadAttachment(scope: MileageScope, input: UploadInput, 
 
 export async function deleteAttachment(scope: MileageScope, id: string) {
   const keys = await getDb().transaction(async (tx) => {
-    await lockHistoryPeriod(tx, scope);
+    const period = await lockHistoryPeriod(tx, scope);
+    const [target] = await tx
+      .select({
+        id: attachment.id,
+        uploadedBy: attachment.uploadedBy,
+        eventId: attachment.eventId,
+        fuelRecordId: attachment.fuelRecordId,
+        expenseId: attachment.expenseId,
+      })
+      .from(attachment)
+      .where(and(scopedAttachments(scope), eq(attachment.id, id)))
+      .for('update');
+    if (!target) throw inaccessible();
+
+    let ownerAuthorId = target.uploadedBy;
+    if (target.eventId) {
+      const [ev] = await tx.select({ authorId: autoEvent.authorId }).from(autoEvent).where(eq(autoEvent.id, target.eventId));
+      if (ev) ownerAuthorId = ev.authorId;
+    } else if (target.fuelRecordId) {
+      const [fr] = await tx.select({ authorId: fuelRecord.authorId }).from(fuelRecord).where(eq(fuelRecord.id, target.fuelRecordId));
+      if (fr) ownerAuthorId = fr.authorId;
+    } else if (target.expenseId) {
+      const [ex] = await tx.select({ authorId: expense.authorId }).from(expense).where(eq(expense.id, target.expenseId));
+      if (ex) ownerAuthorId = ex.authorId;
+    }
+    assertCanMutateRecord(period.accessRole, ownerAuthorId, scope.userId);
+
     const [removed] = await tx.delete(attachment).where(and(scopedAttachments(scope), eq(attachment.id, id)))
       .returning({ storageKey: attachment.storageKey, thumbnailKey: attachment.thumbnailKey });
     if (!removed) throw inaccessible();
@@ -444,7 +533,10 @@ async function replaceCoverInTransaction(tx: Transaction, scope: MileageScope, a
 /** Сбрасывает обложку периода владения и удаляет самостоятельное фото обложки. */
 export async function clearCoverImage(scope: MileageScope) {
   const staleKeys = await getDb().transaction(async (tx) => {
-    await lockHistoryPeriod(tx, scope);
+    const period = await lockHistoryPeriod(tx, scope);
+    if (period.accessRole !== 'owner') {
+      throw new GarageError(403, 'FORBIDDEN', 'Менять обложку автомобиля может только владелец.');
+    }
     return replaceCoverInTransaction(tx, scope, null);
   });
   await removeStorageKeys(staleKeys);
@@ -452,7 +544,7 @@ export async function clearCoverImage(scope: MileageScope) {
 
 /** Атомарно загружает новое фото обложки и назначает его обложкой периода в одной транзакции. */
 export async function uploadCoverImage(scope: MileageScope, input: Omit<UploadInput, 'type'>) {
-  await precheckAttachmentTarget(scope, {});
+  await precheckAttachmentTarget(scope, {}, true);
 
   const prepared = await prepareUpload({ ...input, type: 'auto_photo' }, 'photo');
   if (!prepared.thumbnail) throw validationError('Обложкой может быть только изображение JPEG, PNG или WebP.');

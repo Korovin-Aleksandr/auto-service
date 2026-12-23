@@ -28,9 +28,9 @@ export const mileageDescending = [
   desc(mileageRecord.recordedAt), desc(mileageSourceOrder), desc(mileageRecord.createdAt), desc(mileageRecord.id),
 ];
 
-export function scopedMileage({ autoId, ownershipId, userId }: MileageScope) {
+export function scopedMileage({ autoId, ownershipId }: MileageScope) {
   return and(
-    eq(mileageRecord.autoId, autoId), eq(mileageRecord.ownershipId, ownershipId), eq(mileageRecord.authorId, userId),
+    eq(mileageRecord.autoId, autoId), eq(mileageRecord.ownershipId, ownershipId),
   );
 }
 

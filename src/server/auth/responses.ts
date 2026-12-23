@@ -85,6 +85,11 @@ export async function adaptAuthResponse(response: Response, endpoint?: string) {
   }
 }
 
-export function authRedirect(location: URL) {
-  return new Response(null, { status: 302, headers: { ...noStore, Location: location.href } });
+export function authRedirect(location: URL, extraHeaders?: Headers) {
+  const headers = new Headers(extraHeaders);
+  for (const [name, value] of Object.entries(noStore)) {
+    headers.set(name, value);
+  }
+  headers.set('Location', location.href);
+  return new Response(null, { status: 302, headers });
 }

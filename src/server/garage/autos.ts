@@ -1,13 +1,16 @@
 import 'server-only';
 
-import { and, desc, eq, gte, isNull, lte, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import type { SelectedFields } from 'drizzle-orm/pg-core';
 import { cache } from 'react';
 
-import type { CreateAuto, EditAuto, FinishOwnership, GarageAuto, OwnedAuto } from '@/entities/auto';
+import type {
+  ActiveAutoTarget, AutoAccessRole, CreateAuto, EditAuto, FinishOwnership, GarageAuto, OwnedAuto,
+} from '@/entities/auto';
 import { getDb, type Transaction } from '@/server/db';
 import {
-  auto, autoBrand, autoEvent, autoLicensePlateHistory, autoModel, autoOwnership, expense, fuelRecord, mileageRecord, user,
+  auto, autoAccessInvite, autoAccessMember, autoBrand, autoEvent, autoLicensePlateHistory,
+  autoModel, autoOwnership, expense, fuelRecord, mileageRecord, user,
 } from '@/server/db/schema';
 import { evaluateGamification, syncAutoCurrentSeasonScore } from '@/server/gamification';
 import { assertPurchaseSequence, mileageDescending, syncOwnershipMileage } from '@/server/mileage/store';
@@ -15,7 +18,7 @@ import { moscowTimeZone } from '@/shared/lib/calendar-date';
 
 import { GarageError, inaccessible } from './access';
 
-const ownedAutoSelection = {
+const ownedAutoBaseSelection = {
   id: auto.id,
   vin: auto.vin,
   brandId: auto.brandId,
@@ -45,12 +48,52 @@ const ownedAutoSelection = {
   saleMileage: autoOwnership.saleMileage,
   purchasePrice: autoOwnership.purchasePrice,
   salePrice: autoOwnership.salePrice,
-  isPrimary: autoOwnership.isPrimary,
   ratingEnabled: autoOwnership.ratingEnabled,
   coverImageId: autoOwnership.coverImageId,
+  ownerName: user.name,
 };
 
-function ownedAutos<Fields extends SelectedFields>(fields: Fields) {
+function effectivePrimarySql(userId: string) {
+  return sql<boolean>`(case when ${autoOwnership.userId} = ${userId} then ${autoOwnership.isPrimary} else coalesce(${autoAccessMember.isPrimary}, false) end)`;
+}
+
+function accessRoleSql(userId: string) {
+  return sql<AutoAccessRole>`(case when ${autoOwnership.userId} = ${userId} then 'owner' else 'editor' end)`;
+}
+
+function hasCoauthorsSql() {
+  return sql<boolean>`(
+    exists(
+      select 1 from ${autoAccessMember} m
+      where m.ownership_id = ${autoOwnership.id} and m.status = 'active'
+    )
+    or exists(
+      select 1 from ${autoEvent} ev
+      where ev.ownership_id = ${autoOwnership.id} and ev.author_id <> ${autoOwnership.userId}
+    )
+    or exists(
+      select 1 from ${fuelRecord} fr
+      where fr.ownership_id = ${autoOwnership.id} and fr.author_id <> ${autoOwnership.userId}
+    )
+    or exists(
+      select 1 from ${expense} ex
+      where ex.ownership_id = ${autoOwnership.id} and ex.author_id <> ${autoOwnership.userId}
+    )
+    or exists(
+      select 1 from ${mileageRecord} mr
+      where mr.ownership_id = ${autoOwnership.id} and mr.author_id <> ${autoOwnership.userId}
+    )
+  )`;
+}
+
+function accessibleOwnershipWhere(userId: string) {
+  return or(
+    eq(autoOwnership.userId, userId),
+    and(eq(autoOwnership.status, 'active'), isNotNull(autoAccessMember.id)),
+  );
+}
+
+function ownedAutos<Fields extends SelectedFields>(userId: string, fields: Fields) {
   const db = getDb();
   const reading = db.select({
     mileage: mileageRecord.mileage, source: mileageRecord.source, recordedAt: mileageRecord.recordedAt,
@@ -62,13 +105,25 @@ function ownedAutos<Fields extends SelectedFields>(fields: Fields) {
     .orderBy(...mileageDescending).limit(1).as('latest_mileage');
   return db.select({
     ...fields,
-    ...ownedAutoSelection,
+    ...ownedAutoBaseSelection,
+    isPrimary: effectivePrimarySql(userId),
+    accessRole: accessRoleSql(userId),
+    hasCoauthors: hasCoauthorsSql(),
     currentMileage: { mileage: reading.mileage, source: reading.source, recordedAt: reading.recordedAt },
   })
     .from(autoOwnership)
     .innerJoin(auto, eq(auto.id, autoOwnership.autoId))
     .innerJoin(autoBrand, eq(autoBrand.id, auto.brandId))
     .innerJoin(autoModel, eq(autoModel.id, auto.modelId))
+    .innerJoin(user, eq(user.id, autoOwnership.userId))
+    .leftJoin(
+      autoAccessMember,
+      and(
+        eq(autoAccessMember.ownershipId, autoOwnership.id),
+        eq(autoAccessMember.userId, userId),
+        eq(autoAccessMember.status, 'active'),
+      ),
+    )
     .leftJoinLateral(reading, sql`true`);
 }
 
@@ -78,13 +133,15 @@ function normalizeOwnedAuto<Row extends { currentMileage: OwnedAuto['currentMile
 }
 
 export async function listAutos(userId: string) {
-  const autos = await ownedAutos({}).where(eq(autoOwnership.userId, userId))
-    .orderBy(desc(autoOwnership.isPrimary), desc(autoOwnership.startedAt), desc(autoOwnership.createdAt));
+  const primary = effectivePrimarySql(userId);
+  const autos = await ownedAutos(userId, {}).where(accessibleOwnershipWhere(userId))
+    .orderBy(desc(primary), desc(autoOwnership.startedAt), desc(autoOwnership.createdAt));
   return autos.map(normalizeOwnedAuto);
 }
 
 export async function listGarageAutos(userId: string): Promise<GarageAuto[]> {
-  const items = await ownedAutos({
+  const primary = effectivePrimarySql(userId);
+  const items = await ownedAutos(userId, {
     eventCount: sql<number>`(select count(*) from ${autoEvent}
       where ${autoEvent.ownershipId} = ${autoOwnership.id}
         and ${autoEvent.eventDate} >= ${autoOwnership.startedAt}
@@ -93,16 +150,18 @@ export async function listGarageAutos(userId: string): Promise<GarageAuto[]> {
       where ${expense.ownershipId} = ${autoOwnership.id}
         and ${expense.expenseDate} >= ${autoOwnership.startedAt}
         and (${autoOwnership.endedAt} is null or ${expense.expenseDate} <= ${autoOwnership.endedAt}))`,
-  }).where(eq(autoOwnership.userId, userId))
-    .orderBy(desc(autoOwnership.isPrimary), desc(autoOwnership.startedAt), desc(autoOwnership.createdAt));
+  }).where(accessibleOwnershipWhere(userId))
+    .orderBy(desc(primary), desc(autoOwnership.startedAt), desc(autoOwnership.createdAt));
   return items.map(normalizeOwnedAuto);
 }
 
-export const listActiveAutoTargets = cache(async (userId: string) => {
+export const listActiveAutoTargets = cache(async (userId: string): Promise<ActiveAutoTarget[]> => {
+  const primary = effectivePrimarySql(userId);
   const rows = await getDb().select({
     id: autoOwnership.autoId,
     ownershipId: autoOwnership.id,
-    isPrimary: autoOwnership.isPrimary,
+    isPrimary: primary,
+    accessRole: accessRoleSql(userId),
     nickname: autoOwnership.nickname,
     licensePlate: autoOwnership.licensePlate,
     brand: autoBrand.name,
@@ -112,8 +171,16 @@ export const listActiveAutoTargets = cache(async (userId: string) => {
     .innerJoin(auto, eq(auto.id, autoOwnership.autoId))
     .innerJoin(autoBrand, eq(autoBrand.id, auto.brandId))
     .innerJoin(autoModel, eq(autoModel.id, auto.modelId))
-    .where(and(eq(autoOwnership.userId, userId), eq(autoOwnership.status, 'active')))
-    .orderBy(desc(autoOwnership.isPrimary), desc(autoOwnership.startedAt), desc(autoOwnership.createdAt));
+    .leftJoin(
+      autoAccessMember,
+      and(
+        eq(autoAccessMember.ownershipId, autoOwnership.id),
+        eq(autoAccessMember.userId, userId),
+        eq(autoAccessMember.status, 'active'),
+      ),
+    )
+    .where(and(eq(autoOwnership.status, 'active'), accessibleOwnershipWhere(userId)))
+    .orderBy(desc(primary), desc(autoOwnership.startedAt), desc(autoOwnership.createdAt));
 
   return rows.map(({ nickname, brand, model, ...rest }) => ({
     ...rest,
@@ -121,9 +188,9 @@ export const listActiveAutoTargets = cache(async (userId: string) => {
   }));
 });
 
-export const listOwnerships = cache(async (userId: string, autoId: string) => {
-  const periods = (await ownedAutos({})
-    .where(and(eq(autoOwnership.userId, userId), eq(autoOwnership.autoId, autoId)))
+export const listOwnerships = cache(async (userId: string, autoId: string): Promise<OwnedAuto[]> => {
+  const periods = (await ownedAutos(userId, {})
+    .where(and(eq(autoOwnership.autoId, autoId), accessibleOwnershipWhere(userId)))
     .orderBy(desc(autoOwnership.startedAt), desc(autoOwnership.createdAt))).map(normalizeOwnedAuto);
   if (!periods.length) throw inaccessible();
   return periods;
@@ -206,7 +273,7 @@ async function latestOwnershipRecordDate(tx: Transaction, ownershipId: string) {
   return dates.length ? dates.sort().at(-1)! : null;
 }
 
-async function lockActivePeriod(tx: Transaction, userId: string, autoId: string, ownershipId?: string) {
+export async function lockActiveOwnerPeriod(tx: Transaction, userId: string, autoId: string, ownershipId?: string) {
   const [period] = await tx.select().from(autoOwnership)
     .where(and(
       eq(autoOwnership.userId, userId), eq(autoOwnership.autoId, autoId), eq(autoOwnership.status, 'active'),
@@ -244,7 +311,7 @@ export async function editAuto(userId: string, autoId: string, data: EditAuto) {
   const { confirmedPurchaseMileage, ...input } = data;
   const { characteristics, period } = splitEditAuto(input);
   return getDb().transaction(async (tx) => {
-    const active = await lockActivePeriod(tx, userId, autoId);
+    const active = await lockActiveOwnerPeriod(tx, userId, autoId);
     if (characteristics.brandId !== undefined || characteristics.modelId !== undefined) {
       const [current] = await tx.select({ brandId: auto.brandId, modelId: auto.modelId })
         .from(auto).where(eq(auto.id, active.autoId));
@@ -269,7 +336,7 @@ export async function editAuto(userId: string, autoId: string, data: EditAuto) {
         });
       }
       if (period.purchaseMileage !== undefined) {
-        const scope = { userId, autoId, ownershipId: active.id };
+        const scope = { userId, autoId, ownershipId: active.id, accessRole: 'owner' as const };
         await assertPurchaseSequence(tx, scope, active.startedAt, period.purchaseMileage, confirmedPurchaseMileage);
         await syncOwnershipMileage(tx, scope, 'purchase', active.startedAt, period.purchaseMileage);
       }
@@ -281,7 +348,7 @@ export async function editAuto(userId: string, autoId: string, data: EditAuto) {
 
 export async function finishOwnership(userId: string, autoId: string, ownershipId: string, data: FinishOwnership) {
   return getDb().transaction(async (tx) => {
-    const period = await lockActivePeriod(tx, userId, autoId, ownershipId);
+    const period = await lockActiveOwnerPeriod(tx, userId, autoId, ownershipId);
     validateDate(data.endedAt, 'endedAt', period.startedAt);
     const latestRecordDate = await latestOwnershipRecordDate(tx, period.id);
     if (latestRecordDate && data.endedAt < latestRecordDate) {
@@ -300,12 +367,23 @@ export async function finishOwnership(userId: string, autoId: string, ownershipI
         });
       }
     }
+    const now = new Date();
     await tx.update(autoOwnership).set({
       endedAt: data.endedAt, saleMileage: data.saleMileage, salePrice: data.salePrice,
       status: 'ended', isPrimary: false, ratingEnabled: false,
     }).where(eq(autoOwnership.id, period.id));
+    await tx.update(autoAccessMember)
+      .set({ status: 'revoked', isPrimary: false, endedAt: now })
+      .where(and(eq(autoAccessMember.ownershipId, period.id), eq(autoAccessMember.status, 'active')));
+    await tx.update(autoAccessInvite)
+      .set({ revokedAt: now })
+      .where(and(
+        eq(autoAccessInvite.ownershipId, period.id),
+        isNull(autoAccessInvite.usedAt),
+        isNull(autoAccessInvite.revokedAt),
+      ));
     await tx.update(autoLicensePlateHistory)
-      .set({ effectiveTo: new Date() })
+      .set({ effectiveTo: now })
       .where(and(eq(autoLicensePlateHistory.ownershipId, period.id), isNull(autoLicensePlateHistory.effectiveTo)));
     await syncOwnershipMileage(tx, { userId, autoId, ownershipId }, 'sale', data.endedAt, data.saleMileage);
     await syncAutoCurrentSeasonScore(tx, autoId);
@@ -314,7 +392,7 @@ export async function finishOwnership(userId: string, autoId: string, ownershipI
 
 export async function setAutoRatingVisibility(userId: string, autoId: string, ratingEnabled: boolean) {
   return getDb().transaction(async (tx) => {
-    const period = await lockActivePeriod(tx, userId, autoId);
+    const period = await lockActiveOwnerPeriod(tx, userId, autoId);
     if (period.ratingEnabled !== ratingEnabled) {
       await tx.update(autoOwnership).set({ ratingEnabled }).where(eq(autoOwnership.id, period.id));
     }
@@ -326,10 +404,44 @@ export async function setAutoRatingVisibility(userId: string, autoId: string, ra
 export async function selectPrimaryAuto(userId: string, autoId: string) {
   return getDb().transaction(async (tx) => {
     await tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).for('no key update');
-    const period = await lockActivePeriod(tx, userId, autoId);
-    if (period.isPrimary) return;
+
+    const [owned] = await tx.select({ id: autoOwnership.id, isPrimary: autoOwnership.isPrimary })
+      .from(autoOwnership)
+      .where(and(
+        eq(autoOwnership.userId, userId),
+        eq(autoOwnership.autoId, autoId),
+        eq(autoOwnership.status, 'active'),
+      ))
+      .for('update');
+
+    if (owned) {
+      if (owned.isPrimary) return;
+      await tx.update(autoOwnership).set({ isPrimary: false })
+        .where(and(eq(autoOwnership.userId, userId), eq(autoOwnership.isPrimary, true)));
+      await tx.update(autoAccessMember).set({ isPrimary: false })
+        .where(and(eq(autoAccessMember.userId, userId), eq(autoAccessMember.isPrimary, true)));
+      await tx.update(autoOwnership).set({ isPrimary: true }).where(eq(autoOwnership.id, owned.id));
+      return;
+    }
+
+    const [membership] = await tx.select({ id: autoAccessMember.id, isPrimary: autoAccessMember.isPrimary })
+      .from(autoAccessMember)
+      .innerJoin(autoOwnership, eq(autoOwnership.id, autoAccessMember.ownershipId))
+      .where(and(
+        eq(autoAccessMember.userId, userId),
+        eq(autoAccessMember.autoId, autoId),
+        eq(autoAccessMember.status, 'active'),
+        eq(autoOwnership.status, 'active'),
+      ))
+      .for('update');
+
+    if (!membership) throw inaccessible();
+    if (membership.isPrimary) return;
+
     await tx.update(autoOwnership).set({ isPrimary: false })
       .where(and(eq(autoOwnership.userId, userId), eq(autoOwnership.isPrimary, true)));
-    await tx.update(autoOwnership).set({ isPrimary: true }).where(eq(autoOwnership.id, period.id));
+    await tx.update(autoAccessMember).set({ isPrimary: false })
+      .where(and(eq(autoAccessMember.userId, userId), eq(autoAccessMember.isPrimary, true)));
+    await tx.update(autoAccessMember).set({ isPrimary: true }).where(eq(autoAccessMember.id, membership.id));
   });
 }

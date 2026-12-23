@@ -51,6 +51,8 @@ export type FuelRecordDto = {
   refuelingCost: number;
   calculation: FuelCalculationDto | null;
   version: number;
+  authorName?: string;
+  canEdit?: boolean;
 };
 
 export type FuelSummaryDto = {

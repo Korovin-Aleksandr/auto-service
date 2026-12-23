@@ -30,23 +30,23 @@ export const attachment = pgTable('attachments', {
 }, (table) => [
   foreignKey({
     name: 'attachment_ownership_fk',
-    columns: [table.ownershipId, table.autoId, table.uploadedBy],
-    foreignColumns: [autoOwnership.id, autoOwnership.autoId, autoOwnership.userId],
+    columns: [table.ownershipId, table.autoId],
+    foreignColumns: [autoOwnership.id, autoOwnership.autoId],
   }),
   foreignKey({
     name: 'attachment_event_fk',
-    columns: [table.eventId, table.ownershipId, table.autoId, table.uploadedBy],
-    foreignColumns: [autoEvent.id, autoEvent.ownershipId, autoEvent.autoId, autoEvent.authorId],
+    columns: [table.eventId, table.ownershipId, table.autoId],
+    foreignColumns: [autoEvent.id, autoEvent.ownershipId, autoEvent.autoId],
   }).onDelete('cascade'),
   foreignKey({
     name: 'attachment_fuel_record_fk',
-    columns: [table.fuelRecordId, table.ownershipId, table.autoId, table.uploadedBy],
-    foreignColumns: [fuelRecord.id, fuelRecord.ownershipId, fuelRecord.autoId, fuelRecord.authorId],
+    columns: [table.fuelRecordId, table.ownershipId, table.autoId],
+    foreignColumns: [fuelRecord.id, fuelRecord.ownershipId, fuelRecord.autoId],
   }).onDelete('cascade'),
   foreignKey({
     name: 'attachment_expense_fk',
-    columns: [table.expenseId, table.ownershipId, table.autoId, table.uploadedBy],
-    foreignColumns: [expense.id, expense.ownershipId, expense.autoId, expense.authorId],
+    columns: [table.expenseId, table.ownershipId, table.autoId],
+    foreignColumns: [expense.id, expense.ownershipId, expense.autoId],
   }).onDelete('cascade'),
   uniqueIndex('attachment_fuel_record_photo_key').on(table.fuelRecordId).where(sql`${table.fuelRecordId} is not null`),
   uniqueIndex('attachment_user_avatar_key').on(table.uploadedBy).where(sql`${table.type} = 'user_avatar'`),
