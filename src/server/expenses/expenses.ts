@@ -7,11 +7,11 @@ import type { CreateExpense, EditExpense, ExpenseDto, ExpenseFilters, ExpenseLis
 import { fuelUrl } from '@/entities/fuel';
 import { getRecordAttachmentKeys, removeStorageKeys } from '@/server/attachments/service';
 import { getDb, type Transaction } from '@/server/db';
-import { expense, fuelRecord } from '@/server/db/schema';
+import { expense, fuelRecord, user } from '@/server/db/schema';
 import { evaluateGamification, syncAutoCurrentSeasonScore } from '@/server/gamification';
 import { GarageError, inaccessible } from '@/server/garage/access';
 import {
-  assertHistoryDate, clampRangeToOwnership, lockHistoryPeriod, staleRecord,
+  assertCanMutateRecord, assertHistoryDate, canMutateRecord, clampRangeToOwnership, lockHistoryPeriod, staleRecord,
   type MileageScope, type OwnershipDateBounds,
 } from '@/server/garage/history-access';
 
@@ -32,7 +32,6 @@ export function scopedExpenses(scope: MileageScope, expenseId?: string) {
   return and(
     eq(expense.ownershipId, scope.ownershipId),
     eq(expense.autoId, scope.autoId),
-    eq(expense.authorId, scope.userId),
     expenseId ? eq(expense.id, expenseId) : undefined,
   );
 }
@@ -54,14 +53,23 @@ function expenseFilterMatch(scope: MileageScope, { category, source, from, to }:
 }
 
 export async function readExpensePage(db: Pick<Transaction, 'select'>, scope: MileageScope, filters: ExpenseFilters) {
-  const rows = await db.select({ ...expenseSelection, eventId: expense.eventId, fuelRecordId: fuelRecord.id })
-    .from(expense).leftJoin(fuelRecord, and(eq(fuelRecord.expenseId, expense.id), eq(expense.source, 'fuel')))
+  const rows = await db.select({
+    ...expenseSelection,
+    authorId: expense.authorId,
+    authorName: user.name,
+    eventId: expense.eventId,
+    fuelRecordId: fuelRecord.id,
+  })
+    .from(expense)
+    .innerJoin(user, eq(user.id, expense.authorId))
+    .leftJoin(fuelRecord, and(eq(fuelRecord.expenseId, expense.id), eq(expense.source, 'fuel')))
     .where(expenseFilterMatch(scope, filters)).orderBy(desc(expense.expenseDate), desc(expense.createdAt), desc(expense.id))
     .limit(pageSize + 1).offset((filters.page - 1) * pageSize);
 
-  const expenses: ExpenseDto[] = rows.slice(0, pageSize).map(({ eventId, fuelRecordId, ...row }) => ({
+  const expenses: ExpenseDto[] = rows.slice(0, pageSize).map(({ eventId, fuelRecordId, authorId, ...row }) => ({
     ...row,
     sourceUrl: expenseSourceUrl(scope, eventId, fuelRecordId),
+    canEdit: canMutateRecord(scope.accessRole, authorId, scope.userId),
   }));
   return { expenses, hasNext: rows.length > pageSize };
 }
@@ -78,10 +86,18 @@ export function listExpenses(scope: MileageScope, filters: ExpenseFilters, bound
 }
 
 export async function readManualExpense(scope: MileageScope, id: string): Promise<ExpenseDto> {
-  const [record] = await getDb().select(expenseSelection).from(expense)
+  const [record] = await getDb()
+    .select({ ...expenseSelection, authorId: expense.authorId, authorName: user.name })
+    .from(expense)
+    .innerJoin(user, eq(user.id, expense.authorId))
     .where(and(scopedExpenses(scope, id), eq(expense.source, 'manual')));
   if (!record) throw inaccessible();
-  return { ...record, sourceUrl: null };
+  const { authorId, ...rest } = record;
+  return {
+    ...rest,
+    sourceUrl: null,
+    canEdit: canMutateRecord(scope.accessRole, authorId, scope.userId),
+  };
 }
 
 export function addExpense(scope: MileageScope, data: CreateExpense) {
@@ -105,8 +121,11 @@ export function addExpense(scope: MileageScope, data: CreateExpense) {
 async function manualExpenseForWrite(tx: Transaction, scope: MileageScope, id: string, version: number) {
   const period = await lockHistoryPeriod(tx, scope);
   const match = scopedExpenses(scope, id);
-  const [existing] = await tx.select({ source: expense.source, version: expense.version }).from(expense).where(match);
+  const [existing] = await tx.select({
+    source: expense.source, version: expense.version, authorId: expense.authorId,
+  }).from(expense).where(match);
   if (!existing) throw inaccessible();
+  assertCanMutateRecord(period.accessRole, existing.authorId, scope.userId);
   if (existing.source !== 'manual') {
     throw new GarageError(409, 'LINKED_EXPENSE', 'Измените или удалите расход через исходную запись.');
   }

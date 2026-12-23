@@ -117,6 +117,7 @@ export type JournalEntry = {
   mileage: number | null;
   amount: number | null;
   historical: boolean;
+  authorName?: string;
 };
 
 export const mainEventCategories = ['maintenance', 'repair', 'tuning'] as const;
@@ -135,9 +136,10 @@ export type EventSummary = {
   mileage: number | null;
   workCost: number | null;
   historical: boolean;
+  authorName?: string;
 };
 
-export type EventSnapshot = Omit<EventSummary, 'id' | 'historical'> & {
+export type EventSnapshot = Omit<EventSummary, 'id' | 'historical' | 'authorName'> & {
   description: string | null;
   executionType: ExecutionType;
   serviceCenterName: string | null;
@@ -147,6 +149,7 @@ export type EventSnapshot = Omit<EventSummary, 'id' | 'historical'> & {
 export type EventRevision = {
   id: string;
   createdAt: string;
+  revisionAuthorName?: string;
   previousData: EventSnapshot;
   newData: EventSnapshot;
 };
@@ -155,6 +158,7 @@ export type EventDetails = EventSummary & EventSnapshot & {
   version: number;
   createdAt: string;
   updatedAt: string;
+  canEdit?: boolean;
   revisions: EventRevision[];
 };
 

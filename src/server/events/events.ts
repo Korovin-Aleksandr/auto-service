@@ -10,12 +10,12 @@ import {
 } from '@/entities/auto-event';
 import { getRecordAttachmentKeys, removeStorageKeys } from '@/server/attachments/service';
 import { getDb, type Transaction } from '@/server/db';
-import { autoEvent, eventItem, eventRevision, expense } from '@/server/db/schema';
+import { autoEvent, eventItem, eventRevision, expense, user } from '@/server/db/schema';
 import { syncEventExpense } from '@/server/expenses/event-expense';
 import { evaluateGamification, syncAutoCurrentSeasonScore } from '@/server/gamification';
 import { GarageError, inaccessible } from '@/server/garage/access';
 import {
-  assertHistoryDate, clampRangeToOwnership, lockHistoryPeriod, staleRecord,
+  assertCanMutateRecord, assertHistoryDate, canMutateRecord, clampRangeToOwnership, lockHistoryPeriod, staleRecord,
   type MileageScope, type OwnershipDateBounds,
 } from '@/server/garage/history-access';
 import { syncEventMileage } from '@/server/mileage/store';
@@ -53,7 +53,7 @@ const itemSelection = {
 export function scopedEvents(scope: MileageScope, eventId?: string) {
   return and(
     eq(autoEvent.autoId, scope.autoId), eq(autoEvent.ownershipId, scope.ownershipId),
-    eq(autoEvent.authorId, scope.userId), eventId ? eq(autoEvent.id, eventId) : undefined,
+    eventId ? eq(autoEvent.id, eventId) : undefined,
   );
 }
 
@@ -62,7 +62,8 @@ export async function listEvents(scope: MileageScope, bounds: OwnershipDateBound
   const effectiveRange = clampRangeToOwnership({ from, to }, bounds);
   if (!effectiveRange) return { events: [], hasNext: false };
   const pattern = q ? '%' + q.replace(/[\\%_]/g, '\\$&') + '%' : undefined;
-  const rows = await getDb().select(summarySelection).from(autoEvent)
+  const rows = await getDb().select({ ...summarySelection, authorName: user.name }).from(autoEvent)
+    .innerJoin(user, eq(user.id, autoEvent.authorId))
     .leftJoin(expense, eq(expense.eventId, autoEvent.id)).where(and(
     scopedEvents(scope),
     category === 'more' ? notInArray(autoEvent.categoryId, [...mainEventCategories])
@@ -88,20 +89,41 @@ export async function readEvent(scope: MileageScope, startedAt: string, eventId:
   return getDb().transaction(async (tx) => {
     const [row] = await tx.select({
       ...snapshotSelection,
-      id: autoEvent.id, version: autoEvent.version, createdAt: autoEvent.createdAt, updatedAt: autoEvent.updatedAt,
-    }).from(autoEvent).leftJoin(expense, eq(expense.eventId, autoEvent.id)).where(scopedEvents(scope, eventId));
+      id: autoEvent.id,
+      authorId: autoEvent.authorId,
+      authorName: user.name,
+      version: autoEvent.version,
+      createdAt: autoEvent.createdAt,
+      updatedAt: autoEvent.updatedAt,
+    })
+      .from(autoEvent)
+      .innerJoin(user, eq(user.id, autoEvent.authorId))
+      .leftJoin(expense, eq(expense.eventId, autoEvent.id))
+      .where(scopedEvents(scope, eventId));
     if (!row) throw inaccessible();
     const [items, revisions] = await Promise.all([
       readItems(tx, eventId),
       tx.select({
-        id: eventRevision.id, previousData: eventRevision.previousData,
-        newData: eventRevision.newData, createdAt: eventRevision.createdAt,
-      }).from(eventRevision).where(eq(eventRevision.eventId, eventId))
-        .orderBy(desc(eventRevision.version)).limit(maxEventRevisions),
+        id: eventRevision.id,
+        revisionAuthorName: user.name,
+        previousData: eventRevision.previousData,
+        newData: eventRevision.newData,
+        createdAt: eventRevision.createdAt,
+      })
+        .from(eventRevision)
+        .innerJoin(user, eq(user.id, eventRevision.revisionAuthorId))
+        .where(eq(eventRevision.eventId, eventId))
+        .orderBy(desc(eventRevision.version))
+        .limit(maxEventRevisions),
     ]);
+    const { authorId, ...rest } = row;
     return {
-      ...row, items, historical: row.eventDate < startedAt,
-      createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
+      ...rest,
+      items,
+      historical: row.eventDate < startedAt,
+      canEdit: canMutateRecord(scope.accessRole, authorId, scope.userId),
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
       revisions: revisions.map((revision) => ({
         ...revision,
         createdAt: revision.createdAt.toISOString(),
@@ -171,11 +193,17 @@ export async function editEvent(scope: MileageScope, eventId: string, data: Edit
     const period = await lockHistoryPeriod(tx, scope);
     assertHistoryDate(data.eventDate, 'eventDate', period.startedAt);
     const match = scopedEvents(scope, eventId);
-    const [existing] = await tx.select({ ...snapshotSelection, version: autoEvent.version }).from(autoEvent)
+    const [existing] = await tx.select({
+      ...snapshotSelection,
+      authorId: autoEvent.authorId,
+      version: autoEvent.version,
+    }).from(autoEvent)
       .leftJoin(expense, eq(expense.eventId, autoEvent.id)).where(match);
     if (!existing) throw inaccessible();
+    assertCanMutateRecord(period.accessRole, existing.authorId, scope.userId);
     const { version, items, confirmMileage, workCost, ...values } = data;
-    const { version: currentVersion, ...previousFields } = existing;
+    const { version: currentVersion, authorId: _authorId, ...previousFields } = existing;
+    void _authorId;
     if (version !== currentVersion) throw staleRecord();
 
     const previousData: EventSnapshot = { ...previousFields, items: await readItems(tx, eventId) };
@@ -205,10 +233,12 @@ export async function editEvent(scope: MileageScope, eventId: string, data: Edit
 
 export async function removeEvent(scope: MileageScope, eventId: string, version: number) {
   const keys = await getDb().transaction(async (tx) => {
-    await lockHistoryPeriod(tx, scope);
+    const period = await lockHistoryPeriod(tx, scope);
     const match = scopedEvents(scope, eventId);
-    const [existing] = await tx.select({ version: autoEvent.version }).from(autoEvent).where(match);
+    const [existing] = await tx.select({ version: autoEvent.version, authorId: autoEvent.authorId })
+      .from(autoEvent).where(match);
     if (!existing) throw inaccessible();
+    assertCanMutateRecord(period.accessRole, existing.authorId, scope.userId);
     if (existing.version !== version) throw staleRecord();
     const attachmentKeys = await getRecordAttachmentKeys(tx, { eventId });
     await tx.delete(autoEvent).where(match);

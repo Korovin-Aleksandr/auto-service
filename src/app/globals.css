@@ -144,9 +144,11 @@ body {
   transition: background-color 0.18s ease, color 0.18s ease;
 }
 
-body:has([data-viewport-lock='true']) {
-  overflow: hidden;
-  overscroll-behavior-y: none;
+@media (min-height: 681px) {
+  body:has([data-viewport-lock='true']) {
+    overflow: hidden;
+    overscroll-behavior-y: none;
+  }
 }
 
 * {

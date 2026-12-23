@@ -19,4 +19,6 @@ export type MileageReading = {
   note: string | null;
   version: number;
   lowerThanPrevious: boolean;
+  authorName?: string;
+  canEdit?: boolean;
 };

@@ -3,6 +3,7 @@ import { bigint, check, date, foreignKey, index, integer, pgTable, text, timesta
 
 import type { ExpenseCategoryId, ExpenseSource } from '@/entities/expense';
 
+import { user } from './auth';
 import { autoOwnership } from './garage';
 import { autoEvent } from './journal';
 
@@ -10,7 +11,7 @@ export const expense = pgTable('expenses', {
   id: uuid('id').defaultRandom().primaryKey(),
   autoId: uuid('auto_id').notNull(),
   ownershipId: uuid('ownership_id').notNull(),
-  authorId: text('author_id').notNull(),
+  authorId: text('author_id').notNull().references(() => user.id),
   eventId: uuid('event_id').unique(),
   source: text('source').$type<ExpenseSource>().notNull(),
   categoryId: text('category_id').$type<ExpenseCategoryId>().notNull(),
@@ -24,15 +25,15 @@ export const expense = pgTable('expenses', {
 }, (table) => [
   foreignKey({
     name: 'expense_ownership_fk',
-    columns: [table.ownershipId, table.autoId, table.authorId],
-    foreignColumns: [autoOwnership.id, autoOwnership.autoId, autoOwnership.userId],
+    columns: [table.ownershipId, table.autoId],
+    foreignColumns: [autoOwnership.id, autoOwnership.autoId],
   }),
   foreignKey({
     name: 'expense_event_context_fk',
-    columns: [table.eventId, table.ownershipId, table.autoId, table.authorId],
-    foreignColumns: [autoEvent.id, autoEvent.ownershipId, autoEvent.autoId, autoEvent.authorId],
+    columns: [table.eventId, table.ownershipId, table.autoId],
+    foreignColumns: [autoEvent.id, autoEvent.ownershipId, autoEvent.autoId],
   }).onDelete('cascade'),
-  unique('expense_context_key').on(table.id, table.ownershipId, table.autoId, table.authorId),
+  unique('expense_context_key').on(table.id, table.ownershipId, table.autoId),
   index('expense_ownership_date_idx').on(table.ownershipId, table.expenseDate, table.createdAt, table.id),
   index('expense_auto_positive_idx').on(table.autoId).where(sql`${table.amount} > 0`),
   index('expense_auto_manual_created_idx').on(table.autoId, table.createdAt).where(sql`${table.source} = 'manual'`),

@@ -6,7 +6,7 @@ import { unionAll } from 'drizzle-orm/pg-core';
 import { mainEventCategories, type EventCategoryId, type JournalEntry, type JournalFilters } from '@/entities/auto-event';
 import { fuelTypeNames } from '@/entities/fuel';
 import { getDb } from '@/server/db';
-import { autoEvent, expense, fuelRecord } from '@/server/db/schema';
+import { autoEvent, expense, fuelRecord, user } from '@/server/db/schema';
 import { scopedExpenses } from '@/server/expenses/expenses';
 import { fuelRange } from '@/server/fuel/history';
 import { clampRangeToOwnership, type MileageScope, type OwnershipDateBounds } from '@/server/garage/history-access';
@@ -45,8 +45,11 @@ export async function listJournal(scope: MileageScope, dates: OwnershipDateBound
     date: sql<string>`to_char(${autoEvent.eventDate}, 'YYYY-MM-DD')`.as('entry_date'),
     mileage: sql<number | null>`${autoEvent.mileage}`.as('mileage'),
     amount: sql<number | null>`${expense.amount}`.mapWith(mapAmount).as('amount'),
+    authorName: sql<string>`${user.name}`.as('author_name'),
     time: sql`${autoEvent.createdAt}`.as('entry_time'),
-  }).from(autoEvent).leftJoin(expense, eq(expense.eventId, autoEvent.id)).where(and(
+  }).from(autoEvent)
+    .innerJoin(user, eq(user.id, autoEvent.authorId))
+    .leftJoin(expense, eq(expense.eventId, autoEvent.id)).where(and(
     scopedEvents(scope),
     eventCategoryFilter === 'more' ? notInArray(autoEvent.categoryId, [...mainEventCategories])
       : eventCategoryFilter ? eq(autoEvent.categoryId, eventCategoryFilter) : undefined,
@@ -71,8 +74,11 @@ export async function listJournal(scope: MileageScope, dates: OwnershipDateBound
     date: sql<string>`to_char(${fuelRecord.refueledAt} at time zone 'Europe/Moscow', 'YYYY-MM-DD')`.as('entry_date'),
     mileage: sql<number | null>`${fuelRecord.odometer}`.as('mileage'),
     amount: sql<number | null>`${expense.amount}`.mapWith(mapAmount).as('amount'),
+    authorName: sql<string>`${user.name}`.as('author_name'),
     time: sql`${fuelRecord.refueledAt}`.as('entry_time'),
-  }).from(fuelRecord).innerJoin(expense, eq(expense.id, fuelRecord.expenseId)).where(and(
+  }).from(fuelRecord)
+    .innerJoin(user, eq(user.id, fuelRecord.authorId))
+    .innerJoin(expense, eq(expense.id, fuelRecord.expenseId)).where(and(
     fuelRange(scope, effectiveRange),
     minMileage === undefined ? undefined : gte(fuelRecord.odometer, minMileage),
     maxMileage === undefined ? undefined : lte(fuelRecord.odometer, maxMileage),
@@ -92,8 +98,10 @@ export async function listJournal(scope: MileageScope, dates: OwnershipDateBound
     date: sql<string>`to_char(${expense.expenseDate}, 'YYYY-MM-DD')`.as('entry_date'),
     mileage: sql<number | null>`null::integer`.as('mileage'),
     amount: sql<number | null>`${expense.amount}`.mapWith(mapAmount).as('amount'),
+    authorName: sql<string>`${user.name}`.as('author_name'),
     time: sql`${expense.createdAt}`.as('entry_time'),
-  }).from(expense).where(and(
+  }).from(expense)
+    .innerJoin(user, eq(user.id, expense.authorId)).where(and(
     scopedExpenses(scope),
     eq(expense.source, 'manual'),
     isNull(expense.eventId),
@@ -112,6 +120,7 @@ export async function listJournal(scope: MileageScope, dates: OwnershipDateBound
     date: string;
     mileage: number | null;
     amount: number | null;
+    authorName: string;
   };
 
   let rows: JournalRow[];
@@ -139,15 +148,15 @@ export async function listJournal(scope: MileageScope, dates: OwnershipDateBound
 
     rows = await db.select({
       id: entries.id, kind: entries.kind, categoryId: entries.categoryId, title: entries.title,
-      date: entries.date, mileage: entries.mileage, amount: entries.amount,
+      date: entries.date, mileage: entries.mileage, amount: entries.amount, authorName: entries.authorName,
     }).from(entries)
       .orderBy(desc(entries.date), desc(entries.time), desc(entries.kind), desc(entries.id))
       .limit(pageSize + 1)
       .offset(offset);
   }
 
-  const items: JournalEntry[] = rows.slice(0, pageSize).map(({ id, kind, categoryId, title, date, mileage, amount }) => ({
-    id, kind, categoryId, title, date, mileage, amount,
+  const items: JournalEntry[] = rows.slice(0, pageSize).map(({ id, kind, categoryId, title, date, mileage, amount, authorName }) => ({
+    id, kind, categoryId, title, date, mileage, amount, authorName,
     historical: kind === 'event' && date < dates.startedAt,
   }));
   return { entries: items, hasNext: rows.length > pageSize };

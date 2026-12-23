@@ -9,7 +9,9 @@ import { auto, expense, fuelRecord } from '@/server/db/schema';
 import { evaluateGamification, syncAutoCurrentSeasonScore } from '@/server/gamification';
 import { GarageError, inaccessible } from '@/server/garage/access';
 import { garageDate } from '@/server/garage/autos';
-import { assertFuelDate, lockHistoryPeriod, staleRecord, type MileageScope } from '@/server/garage/history-access';
+import {
+  assertCanMutateRecord, assertFuelDate, lockHistoryPeriod, staleRecord, type MileageScope,
+} from '@/server/garage/history-access';
 import { syncFuelMileage } from '@/server/mileage/store';
 
 import { findFuelRecord, fuelRecordDto, scopedFuelRecords, type FuelRow } from './history';
@@ -50,6 +52,7 @@ async function fuelRecordForWrite(tx: Transaction, scope: MileageScope, id: stri
   const period = await lockHistoryPeriod(tx, scope);
   const record = await findFuelRecord(tx, scope, id);
   if (!record) throw inaccessible();
+  assertCanMutateRecord(period.accessRole, record.authorId, scope.userId);
   if (record.version !== version) throw staleRecord();
   return { record, startedAt: period.startedAt };
 }
@@ -69,7 +72,7 @@ function fuelExpenseFields(record: Pick<FuelRow, 'fuelType' | 'description' | 'l
 
 function linkedFuelExpense(scope: MileageScope, id: string) {
   return and(
-    eq(expense.id, id), eq(expense.source, 'fuel'), eq(expense.authorId, scope.userId),
+    eq(expense.id, id), eq(expense.source, 'fuel'),
     eq(expense.ownershipId, scope.ownershipId), eq(expense.autoId, scope.autoId),
   );
 }

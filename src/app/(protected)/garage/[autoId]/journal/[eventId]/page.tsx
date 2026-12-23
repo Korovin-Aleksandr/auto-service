@@ -22,7 +22,7 @@ async function EventContent({ params, searchParams }: PageProps<'/garage/[autoId
     listAttachments(scope, { eventId: id.data }),
   ]);
   if (edit === '1') {
-    if (item.status === 'ended') redirect(eventUrl(item.id, item.ownershipId, '/' + event.id));
+    if (item.status === 'ended' || event.canEdit === false) redirect(eventUrl(item.id, item.ownershipId, '/' + event.id));
     return <EventEditor auto={item} event={event} attachments={attachments} today={garageToday()}
       returnTo={localHref(returnTo)} />;
   }

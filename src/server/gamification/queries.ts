@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, or } from 'drizzle-orm';
 
 import {
   achievementTierLabels,
@@ -18,7 +18,7 @@ import {
   type GamificationSummaryDto,
 } from '@/entities/gamification';
 import { getDb } from '@/server/db';
-import { autoAchievement, autoOwnership, gamificationSeasonAward, userAchievement } from '@/server/db/schema';
+import { autoAccessMember, autoAchievement, autoOwnership, gamificationSeasonAward, userAchievement } from '@/server/db/schema';
 import { inaccessible } from '@/server/garage/access';
 import { moscowTimeZone } from '@/shared/lib/calendar-date';
 
@@ -39,7 +39,21 @@ async function assertUserHasAutoAccess(userId: string, autoId: string) {
   const [ownership] = await getDb()
     .select({ id: autoOwnership.id })
     .from(autoOwnership)
-    .where(and(eq(autoOwnership.userId, userId), eq(autoOwnership.autoId, autoId)))
+    .leftJoin(
+      autoAccessMember,
+      and(
+        eq(autoAccessMember.ownershipId, autoOwnership.id),
+        eq(autoAccessMember.userId, userId),
+        eq(autoAccessMember.status, 'active'),
+      ),
+    )
+    .where(and(
+      eq(autoOwnership.autoId, autoId),
+      or(
+        eq(autoOwnership.userId, userId),
+        and(eq(autoOwnership.status, 'active'), isNotNull(autoAccessMember.id)),
+      ),
+    ))
     .limit(1);
   if (!ownership) throw inaccessible();
 }

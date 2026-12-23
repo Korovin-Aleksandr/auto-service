@@ -79,6 +79,7 @@ type StatisticsFuelRow = {
   liters: string;
   amount: number;
   consumptionPer100Km: number | null;
+  authorName?: string;
 };
 
 export type StatisticsHistory = (

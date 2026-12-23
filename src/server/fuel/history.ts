@@ -7,9 +7,11 @@ import {
   type FuelFilters, type FuelListDto, type FuelRecordDto, type FuelSumValues,
 } from '@/entities/fuel';
 import { getDb, type Transaction } from '@/server/db';
-import { fuelRecord } from '@/server/db/schema';
+import { fuelRecord, user } from '@/server/db/schema';
 import { inaccessible } from '@/server/garage/access';
-import { clampRangeToOwnership, type MileageScope, type OwnershipDateBounds } from '@/server/garage/history-access';
+import {
+  canMutateRecord, clampRangeToOwnership, type MileageScope, type OwnershipDateBounds,
+} from '@/server/garage/history-access';
 
 export type FuelRow = typeof fuelRecord.$inferSelect;
 
@@ -23,7 +25,7 @@ const calculationSelection = {
 export function scopedFuelRecords(scope: MileageScope, id?: string) {
   return and(
     eq(fuelRecord.ownershipId, scope.ownershipId), eq(fuelRecord.autoId, scope.autoId),
-    eq(fuelRecord.authorId, scope.userId), id ? eq(fuelRecord.id, id) : undefined,
+    id ? eq(fuelRecord.id, id) : undefined,
   );
 }
 
@@ -40,7 +42,10 @@ export async function findFuelRecord(tx: Transaction, scope: MileageScope, id: s
   return record;
 }
 
-export function fuelRecordDto(record: FuelRow): FuelRecordDto {
+export function fuelRecordDto(
+  record: FuelRow,
+  meta?: { authorName?: string; canEdit?: boolean },
+): FuelRecordDto {
   return {
     id: record.id,
     expenseId: record.expenseId,
@@ -55,6 +60,8 @@ export function fuelRecordDto(record: FuelRow): FuelRecordDto {
     refuelingCost: Number(calculateRefuelingCost(record.liters, record.pricePerLiter)),
     calculation: calculateRefueling(record),
     version: record.version,
+    ...(meta?.authorName !== undefined ? { authorName: meta.authorName } : {}),
+    ...(meta?.canEdit !== undefined ? { canEdit: meta.canEdit } : {}),
   };
 }
 
@@ -109,7 +116,10 @@ export async function readFuelMonthSums(
 export async function readFuelHistoryPage(
   tx: Pick<Transaction, 'select'>, scope: MileageScope, range: Pick<FuelFilters, 'from' | 'to'>, page: number,
 ) {
-  const rows = await tx.select(calculationSelection).from(fuelRecord).where(fuelRange(scope, range))
+  const rows = await tx.select({ ...calculationSelection, authorName: user.name })
+    .from(fuelRecord)
+    .innerJoin(user, eq(user.id, fuelRecord.authorId))
+    .where(fuelRange(scope, range))
     .orderBy(desc(fuelRecord.refueledAt)).limit(pageSize + 1).offset((page - 1) * pageSize);
   return { rows: rows.slice(0, pageSize), hasNext: rows.length > pageSize };
 }
@@ -123,12 +133,16 @@ export function listFuelRecords(scope: MileageScope, filters: FuelFilters, bound
   }
   const scopedFilters = { ...filters, ...effective };
   return getDb().transaction(async (tx) => {
-    const page = await tx.select().from(fuelRecord).where(fuelRange(scope, scopedFilters))
+    const page = await tx.select({ record: fuelRecord, authorName: user.name })
+      .from(fuelRecord)
+      .innerJoin(user, eq(user.id, fuelRecord.authorId))
+      .where(fuelRange(scope, scopedFilters))
       .orderBy(desc(fuelRecord.refueledAt)).limit(pageSize + 1).offset((filters.page - 1) * pageSize);
     const sums = await readFuelSums(tx, scope, scopedFilters);
     const months = await readFuelMonthSums(tx, scope, scopedFilters);
     return {
-      records: page.slice(0, pageSize).map(fuelRecordDto),
+      records: page.slice(0, pageSize).map(({ record, authorName }) =>
+        fuelRecordDto(record, { authorName, canEdit: canMutateRecord(scope.accessRole, record.authorId, scope.userId) })),
       summary: summarizeFuelSums(sums),
       months: months.map(({ month, sums: monthSums }) => ({ month, summary: summarizeFuelSums(monthSums) })),
       hasNext: page.length > pageSize,
@@ -145,8 +159,14 @@ export async function readPreviousFuelOdometer(scope: MileageScope, before: stri
 
 export function readFuelRecord(scope: MileageScope, id: string) {
   return getDb().transaction(async (tx) => {
-    const record = await findFuelRecord(tx, scope, id);
-    if (!record) throw inaccessible();
-    return fuelRecordDto(record);
+    const [row] = await tx.select({ record: fuelRecord, authorName: user.name })
+      .from(fuelRecord)
+      .innerJoin(user, eq(user.id, fuelRecord.authorId))
+      .where(scopedFuelRecords(scope, id));
+    if (!row) throw inaccessible();
+    return fuelRecordDto(row.record, {
+      authorName: row.authorName,
+      canEdit: canMutateRecord(scope.accessRole, row.record.authorId, scope.userId),
+    });
   }, readSnapshot);
 }

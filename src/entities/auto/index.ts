@@ -78,12 +78,41 @@ export type AutoInput = z.input<typeof createAutoSchema>;
 export type EditAuto = z.output<typeof editAutoSchema>;
 export type CreateAuto = z.output<typeof createAutoSchema>;
 export type FinishOwnership = z.output<typeof finishOwnershipSchema>;
+export type AutoAccessRole = 'owner' | 'editor';
+
+export type AutoMemberDto = {
+  id: string;
+  userId: string;
+  name: string;
+  email: string;
+  joinedAt: string;
+};
+
+export type AutoInviteDto = {
+  id: string;
+  expiresAt: string;
+  createdAt: string;
+};
+
+export type InvitePreviewDto = {
+  status: 'valid' | 'expired' | 'used' | 'revoked' | 'not_found';
+  auto?: {
+    id: string;
+    brand: string;
+    model: string;
+    productionYear: number | null;
+    licensePlate: string;
+    inviterName: string;
+  };
+};
+
 export type ActiveAutoTarget = {
   id: string;
   ownershipId: string;
   isPrimary: boolean;
   label: string;
   licensePlate: string;
+  accessRole: AutoAccessRole;
 };
 
 export type CatalogItem = { id: string; name: string };
@@ -122,6 +151,9 @@ export type OwnedAuto = {
   isPrimary: boolean;
   ratingEnabled: boolean;
   coverImageId: string | null;
+  accessRole: AutoAccessRole;
+  ownerName: string;
+  hasCoauthors: boolean;
   currentMileage: {
     mileage: number;
     recordedAt: string;

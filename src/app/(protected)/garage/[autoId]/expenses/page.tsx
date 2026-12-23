@@ -33,7 +33,9 @@ async function ExpensesContent({ params, searchParams }: PageProps<'/garage/[aut
       readManualExpense(scope, id.data).catch(historyNotFound),
       listAttachments(scope, { expenseId: id.data }),
     ]);
-    if (item.status === 'ended') return <ExpenseDetails auto={item} record={record} attachments={attachments} />;
+    if (item.status === 'ended' || record.canEdit === false) {
+      return <ExpenseDetails auto={item} record={record} attachments={attachments} />;
+    }
     return <ExpenseEditor auto={item} today={garageToday()} returnUrl={localHref(search.returnTo) ?? statistics}
       record={record} attachments={attachments} />;
   }

@@ -8,7 +8,10 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 import { attachmentThumbnailUrl, attachmentUrl } from '@/entities/attachment';
-import { autoUrl, type ActiveAutoTarget, type CatalogItem, type CatalogModel, type GarageAuto, type OwnedAuto } from '@/entities/auto';
+import {
+  autoUrl, type ActiveAutoTarget, type AutoInviteDto, type AutoMemberDto, type CatalogItem, type CatalogModel,
+  type GarageAuto, type OwnedAuto,
+} from '@/entities/auto';
 import { autoFuelTypeNames, formatFuelConsumption, profileFuelType } from '@/entities/fuel';
 import type {
   AchievementScope,
@@ -17,7 +20,7 @@ import type {
   SeasonSummaryDto,
 } from '@/entities/gamification';
 import { formatSeasonPoints } from '@/entities/gamification';
-import { AutoForms, CopyVin, PrimaryButton } from '@/features/auto';
+import { AutoForms, CopyVin, LeaveSharedAuto, PrimaryButton } from '@/features/auto';
 import { GamificationCollection, SeasonSpeedometer } from '@/features/gamification';
 import { formatCalendarDate } from '@/shared/lib/calendar-date';
 import { formatRubles } from '@/shared/lib/ruble-amount';
@@ -104,6 +107,7 @@ function AutoCover({ item, detailed = false }: { item: OwnedAuto; detailed?: boo
         <span className={item.status === 'active' ? styles.activeBadge : styles.archiveBadge}>
           {item.status === 'ended' ? 'В архиве' : item.isPrimary ? '★ Основной' : 'Активный'}
         </span>
+        {item.accessRole === 'editor' && <span className={styles.sharedBadge}>Совместный</span>}
         {detailed && <span className={styles.plateBadge}>{item.licensePlate}</span>}
       </div>
       {detailed && (
@@ -497,9 +501,13 @@ type AutoEditorProps = {
   models: CatalogModel[];
   today: string;
   supportEmail?: string;
+  coauthors?: {
+    members: AutoMemberDto[];
+    invites: AutoInviteDto[];
+  };
 };
 
-export function AutoEditor({ item, brands, models, today, supportEmail }: AutoEditorProps) {
+export function AutoEditor({ item, brands, models, today, supportEmail, coauthors }: AutoEditorProps) {
   return (
     <div className={styles.page}>
       <BackLink href={item ? ownershipLink(item) : '/garage?list=1'}>{item ? 'К автомобилю' : 'Мой гараж'}</BackLink>
@@ -508,8 +516,57 @@ export function AutoEditor({ item, brands, models, today, supportEmail }: AutoEd
         {item && !item.isPrimary && <PrimaryButton id={item.id} />}
       </div>
       {item
-        ? <AutoEditorForm item={item} brands={brands} models={models} today={today} supportEmail={supportEmail} />
+        ? (
+          <AutoEditorForm
+            item={item}
+            brands={brands}
+            models={models}
+            today={today}
+            supportEmail={supportEmail}
+            coauthors={coauthors}
+          />
+        )
         : <AutoForms brands={brands} models={models} today={today} supportEmail={supportEmail} />}
+    </div>
+  );
+}
+
+export function CoauthorAutoSettings({ item }: { item: OwnedAuto }) {
+  const specs = [
+    ['Марка и модель', title(item)], ['Гос. номер', item.licensePlate], ['VIN', item.vin], ['Поколение', item.generation], ['Год выпуска', item.productionYear],
+    ['Код двигателя', item.engineCode], ['Объём двигателя', item.engineVolume ? item.engineVolume + ' л' : null],
+    ['Мощность', item.horsepower ? item.horsepower + ' л. с.' : null], ['Топливо', fuelLabel(item.fuelType)],
+    ['Коробка передач', item.transmission], ['Привод', item.driveType], ['Кузов', item.bodyType], ['Цвет', item.color],
+  ];
+  return (
+    <div className={styles.page}>
+      <BackLink href={ownershipLink(item)}>К автомобилю</BackLink>
+      <div className={styles.editorHeading}>
+        <h1>Совместный автомобиль</h1>
+        {!item.isPrimary && <PrimaryButton id={item.id} />}
+      </div>
+      <section className={styles.panel}>
+        <h2>Совместный доступ</h2>
+        <LeaveSharedAuto autoId={item.id} autoLabel={item.nickname || title(item)} ownerName={item.ownerName} />
+      </section>
+      <section className={styles.panel}>
+        <h2>Характеристики</h2>
+        <dl className={styles.specs}>
+          {specs.map(([label, value]) => value === null ? null : (
+            <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+          ))}
+        </dl>
+      </section>
+      <section className={styles.panel}>
+        <h2>Владение</h2>
+        <dl className={styles.specs}>
+          <div><dt>Владелец</dt><dd>{item.ownerName}</dd></div>
+          <div><dt>Начало</dt><dd>{formatCalendarDate(item.startedAt)}</dd></div>
+          {item.purchaseMileage !== null && <div><dt>Пробег при покупке</dt><dd>{number.format(item.purchaseMileage)} км</dd></div>}
+          {item.purchasePrice !== null && <div><dt>Цена покупки</dt><dd>{formatRubles(item.purchasePrice)}</dd></div>}
+        </dl>
+        {item.description && <p className={styles.description}>{item.description}</p>}
+      </section>
     </div>
   );
 }

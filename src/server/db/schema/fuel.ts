@@ -5,6 +5,7 @@ import {
 
 import type { FuelType } from '@/entities/fuel';
 
+import { user } from './auth';
 import { expense } from './expenses';
 import { autoOwnership } from './garage';
 
@@ -12,7 +13,7 @@ export const fuelRecord = pgTable('fuel_records', {
   id: uuid('id').defaultRandom().primaryKey(),
   autoId: uuid('auto_id').notNull(),
   ownershipId: uuid('ownership_id').notNull(),
-  authorId: text('author_id').notNull(),
+  authorId: text('author_id').notNull().references(() => user.id),
   expenseId: uuid('expense_id').notNull().unique(),
   fuelType: text('fuel_type').$type<FuelType>().notNull(),
   liters: numeric('liters', { precision: 10, scale: 3 }).notNull(),
@@ -28,15 +29,15 @@ export const fuelRecord = pgTable('fuel_records', {
 }, (table) => [
   foreignKey({
     name: 'fuel_record_ownership_fk',
-    columns: [table.ownershipId, table.autoId, table.authorId],
-    foreignColumns: [autoOwnership.id, autoOwnership.autoId, autoOwnership.userId],
+    columns: [table.ownershipId, table.autoId],
+    foreignColumns: [autoOwnership.id, autoOwnership.autoId],
   }),
   foreignKey({
     name: 'fuel_record_expense_fk',
-    columns: [table.expenseId, table.ownershipId, table.autoId, table.authorId],
-    foreignColumns: [expense.id, expense.ownershipId, expense.autoId, expense.authorId],
+    columns: [table.expenseId, table.ownershipId, table.autoId],
+    foreignColumns: [expense.id, expense.ownershipId, expense.autoId],
   }),
-  unique('fuel_record_context_key').on(table.id, table.ownershipId, table.autoId, table.authorId),
+  unique('fuel_record_context_key').on(table.id, table.ownershipId, table.autoId),
   uniqueIndex('fuel_record_ownership_time_key').on(table.ownershipId, table.refueledAt),
   index('fuel_record_auto_created_idx').on(table.autoId, table.createdAt),
   index('fuel_record_author_created_idx').on(table.authorId, table.createdAt),

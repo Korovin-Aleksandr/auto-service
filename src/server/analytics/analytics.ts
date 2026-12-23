@@ -26,8 +26,7 @@ const readSnapshot = { isolationLevel: 'repeatable read', accessMode: 'read only
 
 async function readOwnershipDates(tx: Transaction, scope: MileageScope): Promise<OwnershipDates> {
   const [ownership] = await tx.select({ startedAt: autoOwnership.startedAt, endedAt: autoOwnership.endedAt })
-    .from(autoOwnership).where(and(eq(autoOwnership.id, scope.ownershipId), eq(autoOwnership.autoId, scope.autoId),
-      eq(autoOwnership.userId, scope.userId)));
+    .from(autoOwnership).where(and(eq(autoOwnership.id, scope.ownershipId), eq(autoOwnership.autoId, scope.autoId)));
   if (!ownership) throw inaccessible();
   return ownership;
 }
@@ -157,14 +156,14 @@ async function readStatisticsHistory(
     id: record.id, date: garageDate(record.refueledAt), liters: record.liters,
     amount: Number(calculateRefuelingCost(record.liters, record.pricePerLiter)),
     consumptionPer100Km: calculateRefueling(record)?.estimatedConsumptionPer100Km ?? null,
+    authorName: record.authorName,
   }));
   return { tab, refuelings, hasNext: history.hasNext };
 }
 
 async function readOwnershipDatesFromDb(scope: MileageScope): Promise<OwnershipDates> {
   const [ownership] = await getDb().select({ startedAt: autoOwnership.startedAt, endedAt: autoOwnership.endedAt })
-    .from(autoOwnership).where(and(eq(autoOwnership.id, scope.ownershipId), eq(autoOwnership.autoId, scope.autoId),
-      eq(autoOwnership.userId, scope.userId)));
+    .from(autoOwnership).where(and(eq(autoOwnership.id, scope.ownershipId), eq(autoOwnership.autoId, scope.autoId)));
   if (!ownership) throw inaccessible();
   return ownership;
 }

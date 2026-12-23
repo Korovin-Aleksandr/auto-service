@@ -160,6 +160,7 @@
 
 .activeBadge,
 .archiveBadge,
+.sharedBadge,
 .plateBadge {
   width: fit-content;
   border-radius: 999px;
@@ -173,6 +174,12 @@
   border: 1px solid rgb(110 231 183 / 35%);
   background: rgb(16 185 129 / 28%);
   color: #ecfdf5;
+}
+
+.sharedBadge {
+  border: 1px solid rgb(196 181 253 / 40%);
+  background: rgb(139 92 246 / 34%);
+  color: #f5f3ff;
 }
 
 .archiveBadge {
@@ -401,9 +408,9 @@
 
 .overview .cover[data-detailed] {
   min-height: 0;
-  height: clamp(114px, 21dvh, 215px);
-  padding: clamp(10px, 1.7dvh, 16px);
-  padding-top: 40px;
+  height: clamp(104px, 19dvh, 200px);
+  padding: clamp(10px, 1.6dvh, 16px);
+  padding-top: 38px;
 }
 
 .overview .coverMain h2 {
@@ -978,6 +985,18 @@
   overflow-wrap: anywhere;
   color: var(--muted);
   font-size: 0.88rem;
+}
+
+@media (max-height: 680px) {
+  .overview {
+    height: auto;
+    overflow: visible;
+  }
+
+  .passportCard {
+    flex: 0 0 auto;
+    min-height: 164px;
+  }
 }
 
 @media (min-width: 41rem) {

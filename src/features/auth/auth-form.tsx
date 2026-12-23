@@ -40,7 +40,7 @@ const forms: Record<FormMode, {
 }> = {
   register: {
     schema: signUpSchema, endpoint: 'sign-up/email', fields: ['name', 'email', 'password'],
-    submit: 'Зарегистрироваться', success: 'Если для адреса требуется подтверждение, письмо придёт на почту.',
+    submit: 'Зарегистрироваться', success: 'Письмо для подтверждения почты отправлено. Перейдите по ссылке из письма — вы сразу попадёте в личный кабинет.',
   },
   login: {
     schema: signInSchema, endpoint: 'sign-in/email', fields: ['email', 'password'],
@@ -73,10 +73,11 @@ function fieldError(name: FieldName) {
 type AuthFormProps = {
   mode: FormMode;
   token?: string;
+  nextHref?: string;
   onSuccess?: () => void;
 };
 
-export function AuthForm({ mode, token, onSuccess }: AuthFormProps) {
+export function AuthForm({ mode, token, nextHref, onSuccess }: AuthFormProps) {
   const config = forms[mode];
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -107,12 +108,12 @@ export function AuthForm({ mode, token, onSuccess }: AuthFormProps) {
         }
         if (mode === 'login') {
           const payload: unknown = await response.json().catch(() => null);
-          const target = payload && typeof payload === 'object' && 'redirectTo' in payload && typeof payload.redirectTo === 'string'
+          const serverTarget = payload && typeof payload === 'object' && 'redirectTo' in payload && typeof payload.redirectTo === 'string'
             ? localHref(payload.redirectTo)
             : undefined;
-          const nextHref = target ?? '/garage';
-          startNavigationLoading(nextHref, { fullReload: true });
-          window.location.replace(nextHref);
+          const resolvedNext = localHref(nextHref) ?? serverTarget ?? '/garage';
+          startNavigationLoading(resolvedNext, { fullReload: true });
+          window.location.replace(resolvedNext);
           return;
         }
         reset();

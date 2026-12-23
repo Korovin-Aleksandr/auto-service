@@ -1,8 +1,8 @@
 'use client';
 
-import type { CatalogItem, CatalogModel, OwnedAuto } from '@/entities/auto';
+import type { AutoInviteDto, AutoMemberDto, CatalogItem, CatalogModel, OwnedAuto } from '@/entities/auto';
 import { StagedCoverField, useStagedCover } from '@/features/attachments';
-import { AutoForms } from '@/features/auto';
+import { AutoForms, CoauthorsPanel } from '@/features/auto';
 import { RatingVisibilityToggle } from '@/features/gamification';
 
 import styles from './garage.module.css';
@@ -13,9 +13,13 @@ type AutoEditorFormProps = {
   models: CatalogModel[];
   today: string;
   supportEmail?: string;
+  coauthors?: {
+    members: AutoMemberDto[];
+    invites: AutoInviteDto[];
+  };
 };
 
-export function AutoEditorForm({ item, brands, models, today, supportEmail }: AutoEditorFormProps) {
+export function AutoEditorForm({ item, brands, models, today, supportEmail, coauthors }: AutoEditorFormProps) {
   const cover = useStagedCover({
     autoId: item.id,
     ownershipId: item.ownershipId,
@@ -44,6 +48,16 @@ export function AutoEditorForm({ item, brands, models, today, supportEmail }: Au
               disabled={item.status !== 'active'}
             />
           </section>
+          {coauthors && (
+            <section className={styles.panel}>
+              <h2>Совместное ведение авто</h2>
+              <CoauthorsPanel
+                autoId={item.id}
+                initialMembers={coauthors.members}
+                initialInvites={coauthors.invites}
+              />
+            </section>
+          )}
         </>
       }
       hasExtraChanges={cover.hasChanges}

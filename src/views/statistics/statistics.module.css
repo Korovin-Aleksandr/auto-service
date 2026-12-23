@@ -201,6 +201,19 @@ a.historyRow:hover,
 .historyText {
   display: grid;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.emptyState {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.emptyLink {
+  color: var(--primary-ink);
+  font-size: 0.875rem;
+  font-weight: 680;
 }
 
 .historyText time,

@@ -12,16 +12,44 @@ import {
   signUpSchema,
 } from '@/entities/session';
 import { listActiveAutoTargets } from '@/server/garage/autos';
+import { previewInvite } from '@/server/garage/coauthors';
 
-import { authBasePath, getAuth, getAuthOrigin, resetPasswordCallback, verifyEmailCallback } from './index';
+import { authBasePath, getAuth, getAuthOrigin, postVerifyRedirect, resetPasswordCallback, verifyEmailCallback } from './index';
 import { adaptAuthResponse, authError, authJson, authRedirect, forwardedAuthHeaders } from './responses';
 
+const inviteTokenCookiePattern = /(?:^|;\s*)auto_invite_token=([A-Za-z0-9_-]{20,128})(?:;|$)/;
+const invitePathPattern = /^\/invite\/([A-Za-z0-9_-]{20,128})$/;
+const clearInviteCookieHeader = 'auto_invite_token=; Path=/; Max-Age=0; SameSite=Lax';
+
+function readInviteTokenCookie(request: Request): string | null {
+  const cookieHeader = request.headers.get('cookie') ?? '';
+  return inviteTokenCookiePattern.exec(cookieHeader)?.[1] ?? null;
+}
+
+async function resolveActiveInviteToken(token: string | null): Promise<{ token: string | null; stale: boolean }> {
+  if (!token) return { token: null, stale: false };
+  const preview = await previewInvite(token).catch(() => ({ status: 'not_found' as const }));
+  return preview.status === 'valid' ? { token, stale: false } : { token: null, stale: true };
+}
+
+async function resolveVerifyCallback(raw: string | null, fallbackToken: string | null) {
+  const rawMatch = raw ? invitePathPattern.exec(raw) : null;
+  if (rawMatch) {
+    const active = await resolveActiveInviteToken(rawMatch[1]);
+    if (active.token) return { callback: `/invite/${active.token}`, staleCookie: false };
+    return { callback: postVerifyRedirect, staleCookie: Boolean(fallbackToken) };
+  }
+  const activeFallback = await resolveActiveInviteToken(fallbackToken);
+  if (activeFallback.token) return { callback: `/invite/${activeFallback.token}`, staleCookie: false };
+  return { callback: postVerifyRedirect, staleCookie: activeFallback.stale };
+}
+
 const postRoutes = new Map<string, { schema: z.ZodType<object>; serverFields?: object }>([
-  ['/sign-up/email', { schema: signUpSchema, serverFields: { callbackURL: verifyEmailCallback } }],
+  ['/sign-up/email', { schema: signUpSchema }],
   ['/sign-in/email', { schema: signInSchema }],
   ['/sign-out', { schema: z.strictObject({}) }],
   ['/get-session', { schema: z.strictObject({}) }],
-  ['/send-verification-email', { schema: authEmailSchema, serverFields: { callbackURL: verifyEmailCallback } }],
+  ['/send-verification-email', { schema: authEmailSchema }],
   ['/request-password-reset', { schema: authEmailSchema, serverFields: { redirectTo: resetPasswordCallback } }],
   ['/reset-password', { schema: resetPasswordSchema }],
   ['/change-password', { schema: changePasswordSchema, serverFields: { revokeOtherSessions: true } }],
@@ -79,6 +107,14 @@ export async function handleAuthPost(request: Request) {
     return authError('VALIDATION_ERROR', { fieldErrors: Object.fromEntries(fieldErrors) });
   }
 
+  const rawInviteToken = endpoint === '/sign-up/email' || endpoint === '/send-verification-email' || endpoint === '/sign-in/email'
+    ? readInviteTokenCookie(request)
+    : null;
+  const { token: inviteToken, stale: staleInviteCookie } = await resolveActiveInviteToken(rawInviteToken);
+  const dynamicFields = endpoint === '/sign-up/email' || endpoint === '/send-verification-email'
+    ? { callbackURL: inviteToken ? `/invite/${inviteToken}` : postVerifyRedirect }
+    : undefined;
+
   url.search = '';
   const headers = new Headers(request.headers);
   headers.delete('Content-Length');
@@ -86,7 +122,7 @@ export async function handleAuthPost(request: Request) {
   const forwarded = new Request(url, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ ...parsed.data, ...route.serverFields }),
+    body: JSON.stringify({ ...parsed.data, ...route.serverFields, ...dynamicFields }),
     signal: request.signal,
   });
 
@@ -100,13 +136,21 @@ export async function handleAuthPost(request: Request) {
         ? data.user.id
         : null;
       if (userId) {
-        const autos = await listActiveAutoTargets(userId).catch(() => []);
-        const primary = autos.find((auto) => auto.isPrimary);
-        if (primary) redirectTo = autoUrl(primary.id, primary.ownershipId);
+        if (inviteToken) {
+          redirectTo = `/invite/${inviteToken}`;
+        } else {
+          const autos = await listActiveAutoTargets(userId).catch(() => []);
+          const primary = autos.find((auto) => auto.isPrimary);
+          if (primary) redirectTo = autoUrl(primary.id, primary.ownershipId);
+        }
       }
-      return authJson({ success: true, redirectTo }, { headers: forwardedAuthHeaders(response) });
+      const responseHeaders = forwardedAuthHeaders(response);
+      if (staleInviteCookie) responseHeaders.append('Set-Cookie', clearInviteCookieHeader);
+      return authJson({ success: true, redirectTo }, { headers: responseHeaders });
     }
-    return await adaptAuthResponse(response, endpoint);
+    const adapted = await adaptAuthResponse(response, endpoint);
+    if (staleInviteCookie) adapted.headers.append('Set-Cookie', clearInviteCookieHeader);
+    return adapted;
   } catch {
     console.error('[auth] Ошибка обработки запроса авторизации.');
     return authError('INTERNAL_ERROR');
@@ -121,15 +165,18 @@ export async function handleAuthGet(request: Request) {
     return unknownAuthEndpoint();
   }
 
-  const callback = isVerification ? verifyEmailCallback : resetPasswordCallback;
+  const fallbackBase = isVerification ? verifyEmailCallback : resetPasswordCallback;
   const origin = getAuthOrigin();
-  const fallback = new URL(callback, origin);
+  const fallback = new URL(fallbackBase, origin);
   fallback.searchParams.delete('status');
   fallback.searchParams.set('error', 'INVALID_TOKEN');
   const invalidLinkErrors = ['INVALID_TOKEN', 'TOKEN_EXPIRED', 'USER_NOT_FOUND', 'INVALID_USER'];
 
   if (isVerification && !url.searchParams.get('token')) return authRedirect(fallback);
-  url.searchParams.set('callbackURL', callback);
+  const verifiedCallback = isVerification
+    ? await resolveVerifyCallback(url.searchParams.get('callbackURL'), readInviteTokenCookie(request))
+    : { callback: resetPasswordCallback, staleCookie: false };
+  url.searchParams.set('callbackURL', verifiedCallback.callback);
 
   try {
     const response = await toNextJsHandler(getAuth()).GET(new Request(url, {
@@ -140,13 +187,19 @@ export async function handleAuthGet(request: Request) {
     const location = response.headers.get('Location');
     if (response.status >= 300 && response.status < 400 && location) {
       const redirect = new URL(location, origin);
-      if (redirect.origin === origin && redirect.pathname === fallback.pathname) {
+      if (redirect.origin === origin) {
         const error = redirect.searchParams.get('error');
-        if (error && invalidLinkErrors.includes(error)) return authRedirect(fallback);
-        const success = isVerification
-          ? redirect.searchParams.get('status') === 'verified'
-          : Boolean(redirect.searchParams.get('token'));
-        if (!error && success) return authRedirect(redirect);
+        if (error && invalidLinkErrors.includes(error.toUpperCase())) return authRedirect(fallback);
+        if (isVerification) {
+          const allowedTarget = redirect.pathname === postVerifyRedirect || invitePathPattern.test(redirect.pathname);
+          if (!error && allowedTarget) {
+            const redirectHeaders = forwardedAuthHeaders(response);
+            if (verifiedCallback.staleCookie) redirectHeaders.append('Set-Cookie', clearInviteCookieHeader);
+            return authRedirect(redirect, redirectHeaders);
+          }
+        } else if (redirect.pathname === fallback.pathname && !error && Boolean(redirect.searchParams.get('token'))) {
+          return authRedirect(redirect);
+        }
       }
     }
   } catch {

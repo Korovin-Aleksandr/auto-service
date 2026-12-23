@@ -12,6 +12,7 @@ import { scheduleAuthEmail } from './email';
 
 export const authBasePath = '/api/auth';
 export const verifyEmailCallback = '/verify-email?status=verified';
+export const postVerifyRedirect = '/garage';
 export const resetPasswordCallback = '/reset-password';
 
 export function getAuthOrigin() {
@@ -66,10 +67,10 @@ function createAuth() {
     emailVerification: {
       sendOnSignUp: true,
       sendOnSignIn: false,
-      autoSignInAfterVerification: false,
+      autoSignInAfterVerification: true,
       expiresIn: 3600,
       async sendVerificationEmail({ user, url }) {
-        scheduleAuthEmail(user.email, 'Подтверждение электронной почты', 'Чтобы подтвердить адрес, откройте ссылку:\n\n' + url);
+        scheduleAuthEmail(user.email, 'Подтверждение электронной почты', 'Чтобы подтвердить адрес и войти в личный кабинет, откройте ссылку:\n\n' + url);
       },
     },
     session: {
