@@ -73,9 +73,12 @@ export function summarizeFuelSums({
 }: FuelSumValues): FuelSummaryDto {
   const liters = purchasedMilliliters / millilitersPerLiter;
   const remainder = purchasedMilliliters % millilitersPerLiter;
+  const distanceWhole = distanceTenths / tenthsPerKilometer;
+  const distanceRem = distanceTenths % tenthsPerKilometer;
   const hasDistance = distanceTenths > zero;
   return {
     totalLiters: `${liters}.${remainder.toString().padStart(3, '0')}`,
+    totalDistanceKm: `${distanceWhole}.${distanceRem}`,
     totalExpenses: paidKopecks.toString(),
     averagePricePerLiter: purchasedMilliliters > zero
       ? Number(roundDivision(paidKopecks * millilitersPerLiter, purchasedMilliliters)) : null,

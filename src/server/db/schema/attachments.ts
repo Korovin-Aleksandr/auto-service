@@ -51,6 +51,9 @@ export const attachment = pgTable('attachments', {
   uniqueIndex('attachment_fuel_record_photo_key').on(table.fuelRecordId).where(sql`${table.fuelRecordId} is not null`),
   uniqueIndex('attachment_user_avatar_key').on(table.uploadedBy).where(sql`${table.type} = 'user_avatar'`),
   index('attachment_ownership_idx').on(table.ownershipId, table.createdAt),
+  index('attachment_auto_public_idx')
+    .on(table.autoId, table.createdAt)
+    .where(sql`${table.eventId} is not null and ${table.type} in ('work_photo', 'part_photo')`),
   index('attachment_event_idx').on(table.eventId),
   index('attachment_expense_idx').on(table.expenseId),
   check('attachment_type_check', sql`

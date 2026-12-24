@@ -1,8 +1,9 @@
 import 'server-only';
 
-import { and, desc, eq, gt, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 
 import {
+  achievementTitleByCode,
   calculateSeasonScore,
   getLevelInfo,
   getMoscowCalendarQuarter,
@@ -10,6 +11,8 @@ import {
   seasonAwardTitle,
   seasonScoreLabel,
   type LeaderboardEntryDto,
+  type RatingParticipantAchievementDto,
+  type RatingParticipantCardDto,
   type SeasonAwardCode,
   type SeasonBreakdownDto,
   type SeasonIneligibleReason,
@@ -105,6 +108,7 @@ type ScoreComputeResult = {
   eligible: boolean;
   ratingEnabled: boolean;
   hasActiveOwnership: boolean;
+  autoCreatedAt: Date | null;
   rawScoreTenths: number;
   seasonScore: number;
   breakdown: SeasonBreakdownDto;
@@ -133,6 +137,7 @@ async function computeAutoScoreForSeason(
       eligible: false,
       ratingEnabled: false,
       hasActiveOwnership: false,
+      autoCreatedAt: null,
       rawScoreTenths: 0,
       seasonScore: 0,
       breakdown: emptyBreakdown(),
@@ -254,6 +259,7 @@ async function computeAutoScoreForSeason(
     eligible,
     ratingEnabled: Boolean(context.ratingEnabled),
     hasActiveOwnership,
+    autoCreatedAt: context.autoCreatedAt,
     ...calculated,
   };
 }
@@ -663,6 +669,25 @@ function toLeaderboardEntries(rows: readonly RawLeaderboardRow[], currentAutoId:
   });
 }
 
+function computeProjectedRank(
+  rows: readonly Pick<RawLeaderboardRow, 'autoId' | 'rawScoreTenths' | 'autoCreatedAt'>[],
+  candidate: { autoId: string; rawScoreTenths: number; autoCreatedAt: Date },
+): { rank: number; total: number } {
+  const combined = [...rows.filter((row) => row.autoId !== candidate.autoId), candidate];
+  combined.sort(
+    (a, b) =>
+      b.rawScoreTenths - a.rawScoreTenths ||
+      a.autoCreatedAt.getTime() - b.autoCreatedAt.getTime() ||
+      a.autoId.localeCompare(b.autoId),
+  );
+  const ranks = assignCompetitionRanks(combined);
+  const idx = combined.findIndex((row) => row.autoId === candidate.autoId);
+  return {
+    rank: idx >= 0 ? ranks[idx] : combined.length,
+    total: combined.length,
+  };
+}
+
 function buildSeasonSummary(
   season: { id: string; code: string; title: string; startsAt: Date; endsAt: Date; targetPoints: number },
   score: ScoreComputeResult,
@@ -674,15 +699,12 @@ function buildSeasonSummary(
 ): SeasonSummaryDto {
   const nextQuarter = getMoscowCalendarQuarter(new Date(season.endsAt.getTime() + 1000));
 
+  const brandRows = leaderboardRows.filter((r) => r.brandId === brandId);
+  const modelRows = leaderboardRows.filter((r) => r.modelId === modelId);
+
   const globalEntries = toLeaderboardEntries(leaderboardRows, autoId);
-  const brandEntries = toLeaderboardEntries(
-    leaderboardRows.filter((r) => r.brandId === brandId),
-    autoId,
-  );
-  const modelEntries = toLeaderboardEntries(
-    leaderboardRows.filter((r) => r.modelId === modelId),
-    autoId,
-  );
+  const brandEntries = toLeaderboardEntries(brandRows, autoId);
+  const modelEntries = toLeaderboardEntries(modelRows, autoId);
 
   const currentGlobal = globalEntries.find((e) => e.isCurrentAuto) ?? null;
   const currentBrand = brandEntries.find((e) => e.isCurrentAuto) ?? null;
@@ -691,6 +713,28 @@ function buildSeasonSummary(
   const percentile = currentGlobal && globalEntries.length > 0
     ? Math.max(1, Math.min(100, Math.ceil((currentGlobal.rank / globalEntries.length) * 100)))
     : null;
+
+  let projectedGlobalRank: number | null = null;
+  let projectedBrandRank: number | null = null;
+  let projectedModelRank: number | null = null;
+  let projectedPercentile: number | null = null;
+
+  if (score.hasActiveOwnership && score.eligible && !score.ratingEnabled && currentGlobal === null) {
+    const candidate = {
+      autoId,
+      rawScoreTenths: score.rawScoreTenths,
+      autoCreatedAt: score.autoCreatedAt ?? now,
+    };
+    const projectedGlobal = computeProjectedRank(leaderboardRows, candidate);
+    const projectedBrand = computeProjectedRank(brandRows, candidate);
+    const projectedModel = computeProjectedRank(modelRows, candidate);
+    projectedGlobalRank = projectedGlobal.rank;
+    projectedBrandRank = projectedBrand.rank;
+    projectedModelRank = projectedModel.rank;
+    projectedPercentile = projectedGlobal.total > 0
+      ? Math.max(1, Math.min(100, Math.ceil((projectedGlobal.rank / projectedGlobal.total) * 100)))
+      : null;
+  }
 
   let ineligibleReason: SeasonIneligibleReason = null;
   if (!score.hasActiveOwnership) {
@@ -722,6 +766,10 @@ function buildSeasonSummary(
     modelRank: currentModel?.rank ?? null,
     modelParticipants: modelEntries.length,
     percentile,
+    projectedGlobalRank,
+    projectedBrandRank,
+    projectedModelRank,
+    projectedPercentile,
     breakdown: score.breakdown,
   };
 }
@@ -815,5 +863,176 @@ export async function getSeasonLeaderboardPage(userId: string, autoId: string): 
     brand,
     model,
     trophies,
+  };
+}
+
+/**
+ * Публичная карточка участника квартального рейтинга.
+ * Доступна только для автомобилей с включённым opt-in (`ratingEnabled = true`).
+ * Не возвращает VIN, конкретные работы/записи, суммы расходов или чеки.
+ */
+export async function getRatingParticipantCard(targetAutoId: string): Promise<RatingParticipantCardDto> {
+  const now = new Date();
+  await closeEndedSeasons(now);
+
+  const db = getDb();
+  const [target] = await db
+    .select({
+      autoId: auto.id,
+      ownershipId: autoOwnership.id,
+      brand: autoBrand.name,
+      model: autoModel.name,
+      productionYear: auto.productionYear,
+      licensePlate: autoOwnership.licensePlate,
+      hasCover: sql<boolean>`${autoOwnership.coverImageId} is not null`,
+      startedAt: autoOwnership.startedAt,
+      createdAt: auto.createdAt,
+    })
+    .from(autoOwnership)
+    .innerJoin(auto, eq(auto.id, autoOwnership.autoId))
+    .innerJoin(autoBrand, eq(autoBrand.id, auto.brandId))
+    .innerJoin(autoModel, eq(autoModel.id, auto.modelId))
+    .where(and(
+      eq(autoOwnership.autoId, targetAutoId),
+      eq(autoOwnership.status, 'active'),
+      eq(autoOwnership.ratingEnabled, true),
+    ))
+    .limit(1);
+
+  if (!target) throw inaccessible();
+
+  const season = await ensureCurrentSeason(db, now);
+  const [existingScore] = await db
+    .select({
+      seasonScore: gamificationSeasonScore.seasonScore,
+      rawScoreTenths: gamificationSeasonScore.rawScoreTenths,
+    })
+    .from(gamificationSeasonScore)
+    .where(and(
+      eq(gamificationSeasonScore.seasonId, season.id),
+      eq(gamificationSeasonScore.autoId, targetAutoId),
+    ))
+    .limit(1);
+
+  const score = existingScore ?? await upsertAutoSeasonScore(db, season, targetAutoId);
+
+  const [leaderboardRows, statsRes, achievementRows, trophyRows] = await Promise.all([
+    loadActiveLeaderboardRows(db, season),
+    db.execute<{
+      events_count: number;
+      fuel_count: number;
+      manual_expenses_count: number;
+      manual_mileage_count: number;
+      earliest_date: string | null;
+    }>(sql`
+      SELECT
+        (SELECT count(*)::int FROM auto_events WHERE ownership_id = ${target.ownershipId}) AS events_count,
+        (SELECT count(*)::int FROM fuel_records WHERE ownership_id = ${target.ownershipId}) AS fuel_count,
+        (SELECT count(*)::int FROM expenses WHERE ownership_id = ${target.ownershipId} AND source = 'manual') AS manual_expenses_count,
+        (SELECT count(*)::int FROM mileage_records WHERE ownership_id = ${target.ownershipId} AND source = 'manual') AS manual_mileage_count,
+        (
+          SELECT min(d)::text
+          FROM (
+            SELECT ${target.startedAt}::date AS d
+            UNION ALL
+            SELECT min(event_date) AS d FROM auto_events WHERE ownership_id = ${target.ownershipId}
+            UNION ALL
+            SELECT min((refueled_at AT TIME ZONE 'Europe/Moscow')::date) AS d FROM fuel_records WHERE ownership_id = ${target.ownershipId}
+            UNION ALL
+            SELECT min(expense_date) AS d FROM expenses WHERE ownership_id = ${target.ownershipId}
+            UNION ALL
+            SELECT min(recorded_at) AS d FROM mileage_records WHERE ownership_id = ${target.ownershipId}
+          ) dates
+          WHERE d IS NOT NULL
+        ) AS earliest_date
+    `),
+    db
+      .select({
+        code: autoAchievement.code,
+        tier: autoAchievement.tier,
+        periodYear: autoAchievement.periodYear,
+        xpAwarded: autoAchievement.xpAwarded,
+        unlockedAt: autoAchievement.unlockedAt,
+      })
+      .from(autoAchievement)
+      .where(and(
+        eq(autoAchievement.autoId, targetAutoId),
+        isNull(autoAchievement.revokedAt),
+      ))
+      .orderBy(desc(autoAchievement.unlockedAt)),
+    db
+      .select({
+        seasonCode: gamificationSeason.code,
+        seasonTitle: gamificationSeason.title,
+        code: gamificationSeasonAward.code,
+        xpAwarded: gamificationSeasonAward.xpAwarded,
+        rank: gamificationSeasonAward.rank,
+        awardedAt: gamificationSeasonAward.awardedAt,
+      })
+      .from(gamificationSeasonAward)
+      .innerJoin(gamificationSeason, eq(gamificationSeason.id, gamificationSeasonAward.seasonId))
+      .where(eq(gamificationSeasonAward.autoId, targetAutoId))
+      .orderBy(desc(gamificationSeason.endsAt), desc(gamificationSeasonAward.xpAwarded)),
+  ]);
+
+  const globalEntries = toLeaderboardEntries(leaderboardRows, targetAutoId);
+  const currentRank = globalEntries.find((entry) => entry.isCurrentAuto)?.rank ?? null;
+
+  const stats = statsRes.rows[0];
+  const totalRecordsCount =
+    Number(stats?.events_count ?? 0) +
+    Number(stats?.fuel_count ?? 0) +
+    Number(stats?.manual_expenses_count ?? 0) +
+    Number(stats?.manual_mileage_count ?? 0);
+
+  const journalStartedAt = stats?.earliest_date ?? target.startedAt ?? null;
+  const startDateMs = journalStartedAt ? Date.parse(`${journalStartedAt}T00:00:00Z`) : target.createdAt.getTime();
+  const daysTracked = Number.isFinite(startDateMs)
+    ? Math.max(1, Math.floor((now.getTime() - startDateMs) / 86_400_000) + 1)
+    : 1;
+
+  const carXp =
+    achievementRows.reduce((acc, row) => acc + Number(row.xpAwarded ?? 0), 0) +
+    trophyRows.reduce((acc, row) => acc + Number(row.xpAwarded ?? 0), 0);
+  const level = getLevelInfo(carXp, 'auto');
+
+  const unlockedAchievements: RatingParticipantAchievementDto[] = achievementRows.map((row) => ({
+    code: row.code,
+    title: achievementTitleByCode(row.code),
+    tier: row.tier ?? null,
+    periodYear: row.periodYear ?? null,
+    xpAwarded: row.xpAwarded,
+    unlockedAt: row.unlockedAt.toISOString(),
+  }));
+
+  const seasonTrophies: SeasonTrophyDto[] = trophyRows.map((row) => ({
+    seasonCode: row.seasonCode,
+    seasonTitle: row.seasonTitle,
+    code: row.code,
+    title: seasonAwardTitle(row.code),
+    xpAwarded: row.xpAwarded,
+    rank: row.rank,
+    awardedAt: row.awardedAt.toISOString(),
+  }));
+
+  return {
+    autoId: target.autoId,
+    brand: target.brand,
+    model: target.model,
+    productionYear: target.productionYear,
+    licensePlate: target.licensePlate,
+    hasCover: Boolean(target.hasCover),
+    carLevel: level.level,
+    carTitle: level.title,
+    carXp,
+    seasonTitle: season.title,
+    seasonScore: score.seasonScore,
+    rawScoreTenths: score.rawScoreTenths,
+    globalRank: currentRank,
+    totalRecordsCount,
+    journalStartedAt,
+    daysTracked,
+    unlockedAchievements,
+    seasonTrophies,
   };
 }

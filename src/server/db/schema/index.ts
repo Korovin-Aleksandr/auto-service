@@ -20,3 +20,4 @@ export {
   userAchievement,
   xpLedger,
 } from './gamification';
+export { autoReport } from './reports';

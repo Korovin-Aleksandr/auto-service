@@ -60,7 +60,7 @@ Server Components получают данные напрямую через се
 
 Письма подтверждения адреса и восстановления пароля отправляет сервер приложения по SMTP. Локально используем Mailpit в Docker Compose, в production — [SaM oTPravil](https://samotpravil.ru/smtp-basic). Начинаем с бесплатного тарифа на прогнозируемый объём до 1 000 отправок в месяц. Перед запуском подтверждаем домен отправителя через DNS и проверяем доставку обоих писем. SMTP-доступы хранятся в серверном окружении.
 
-Переменные окружения (полный шаблон в `.env.example`): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`, `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `BETTER_AUTH_TRUSTED_PROXIES`, `BETTER_AUTH_IP_HEADERS`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD`, `SUPPORT_EMAIL`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`. Секреты не коммитить.
+Переменные окружения (полный шаблон в `.env.example`): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`, `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `BETTER_AUTH_TRUSTED_PROXIES`, `BETTER_AUTH_IP_HEADERS`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD`, `SUPPORT_EMAIL`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`, `REPORTS_BILLING_ENABLED`. Секреты не коммитить.
 
 ## Тестирование и качество
 

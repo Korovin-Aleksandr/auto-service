@@ -36,15 +36,17 @@ src/
   app/
     (public)/            # login, register, forgot/reset-password, verify-email
     (protected)/         # layout.tsx с guard; garage, profile, admin
+    reports/             # публичный отчёт /reports/[code] (noindex)
     api/                 # тонкие Route Handlers → server/*/http
     layout.tsx
   views/
-    auth/                # публичные auth-экраны (композиция AuthForm)
+    auth/                # публичные auth-экраны и главная (композиция AuthForm + PlateSearch)
     garage/              # список, обзор, настройки и достижения автомобиля
     auto-history/        # единый журнал, запись события и история одометра
     statistics/          # вкладки, показатели, графики и истории статистики
     expenses/, fuel/     # детали отдельных записей и композиция форм
     profile/             # ProfileScreen, AccountScreen (композиция features/profile + features/auth)
+    report/              # ReportScreen (Server Component, композиция features/public-report)
     admin/               # CatalogManager (композиция features/catalog)
   widgets/
     private-shell/       # шапка по умолчанию, нижняя навигация, меню добавления, RefreshSession
@@ -56,16 +58,21 @@ src/
     auto/                # AutoForms, FinishForm, PrimaryButton, копирование VIN
     expenses/, fuel/     # формы и действия для расходов и заправок
     auto-history/        # формы событий и одометра, подтверждение удаления
+    gamification/        # спидометр, шторка баллов, таблица рейтинга, карточка участника, достижения
+    public-search/       # PlateSearch — поиск по гос. номеру и предпросмотр на главной
+    public-report/       # UnlockReportButton, PrintReportButton, ReportMileageHistory, ReportOwnerHistory, ReportPhotoGallery
     profile/             # ProfileNameForm, SessionSettings
     catalog/             # CatalogForm (админка справочника)
   entities/
-    attachment/          # типы, квоты, URL-генераторы, Zod-схемы crop/DTO/фильтров
-    auto/                # VIN/поля автомобиля, схемы create/edit/finish, каталог, OwnedAuto
-    auto-event/          # схемы и DTO событий, единого журнала и ревизий
+    attachment/          # типы, квоты, URL-генераторы, Zod-схемы crop/DTO/фильтров, @x/report
+    auto/                # VIN/гос. номер, схемы create/edit/finish, каталог, OwnedAuto, @x/report
+    auto-event/          # model.ts, схемы и DTO событий, единого журнала и ревизий, @x/report
     analytics/           # периоды, фильтры и DTO аналитики и статистики
     expense/, fuel/      # категории, схемы, DTO, @x-адаптеры и чистый расчёт топливных показателей
+    gamification/        # уровни, достижения, квартальные сезоны и схемы рейтинга
     mileage/             # схемы, DTO и @x-адаптеры показаний одометра
     profile/             # editProfileSchema, ProfileDto
+    report/              # схемы поиска/отчёта, maskVin, DTO снимка с разбивкой по владельцам
     session/             # auth-схемы (sign-up/sign-in/reset/change), AuthDto, AuthSessionDto
   shared/
     ui/
@@ -81,14 +88,16 @@ src/
       local-href/        # безопасная нормализация локальных returnTo-ссылок
       ruble-amount/      # валидация суммы и форматирование рублей
   server/
-    attachments/         # S3 (RustFS), обработка изображений (sharp), лимитер, сервис и http-handlers
-    auth/                # Better Auth, сессии, ответы, email
+    attachments/         # S3 (RustFS), обработка изображений (sharp), общий стриминг файлов, лимитер, сервис и http-handlers
+    auth/                # Better Auth, сессии, клиентский IP, ответы, email
     garage/              # доступ (garageActor), autos, catalog, profile, http-handlers
+    gamification/        # evaluator, queries, квартальные сезоны, карточка участника и http-handlers
     events/              # CRUD событий, ревизии и серверная агрегация единого журнала
     analytics/           # агрегаты для API и экрана статистики
     expenses/            # ручные расходы и синхронизация стоимости работ
     fuel/                # история и мутации заправок
     mileage/             # история, проверка последовательности и синхронизация показаний
+    reports/             # публичный поиск, сборка снимков по владельцам, HMAC-токены обложки, entitlements, rate limit, http-handlers
     db/                  # подключение, drizzle-схема
 ```
 
