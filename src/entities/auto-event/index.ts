@@ -3,35 +3,23 @@ import { z } from 'zod';
 import { calendarDateSchema } from '@/shared/lib/calendar-date';
 import { rubleAmountSchema } from '@/shared/lib/ruble-amount';
 
-export const eventCategories = {
-  maintenance: 'ТО',
-  repair: 'Ремонт',
-  tuning: 'Тюнинг',
-  improvement: 'Улучшения',
-  tires: 'Колёса',
-  detailing: 'Детейлинг',
-  diagnostics: 'Диагностика',
-  bodywork: 'Кузовные работы',
-  accident_damage: 'ДТП и повреждения',
-  travel: 'Путешествия',
-  photoshoot: 'Фотосессии',
-  milestone: 'Важные события',
-  documents: 'Документы',
-  other: 'Прочее',
-} as const;
+import {
+  eventCategories,
+  eventItemTypes,
+  executionTypes,
+  type EventCategoryId,
+  type EventItemType,
+  type ExecutionType,
+} from './model';
 
-export const executionTypes = {
-  unspecified: 'Не указан',
-  self: 'Самостоятельно',
-  service: 'Автосервис',
-  dealer: 'Дилер',
-} as const;
-
-export const eventItemTypes = { work: 'Работа', part: 'Запчасть', material: 'Материал' } as const;
-
-export type EventCategoryId = keyof typeof eventCategories;
-export type ExecutionType = keyof typeof executionTypes;
-export type EventItemType = keyof typeof eventItemTypes;
+export {
+  eventCategories,
+  eventItemTypes,
+  executionTypes,
+  type EventCategoryId,
+  type EventItemType,
+  type ExecutionType,
+};
 
 const itemId = z.uuid().toLowerCase();
 const textField = (max: number) => z.string().trim().max(max).prefault('').transform((value) => value || null);

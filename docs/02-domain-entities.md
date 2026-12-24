@@ -170,13 +170,13 @@
 - `SharingPermission`: `id`, `userId`, `autoId`, `ownershipId`, `scope`, `purpose` (public_profile/next_owner/commercial_report), `grantedAt`, `revokedAt?`, `policyVersion`. `scope` должен позволять ограничить категории, записи и материалы; точное представление согласуется перед SQL-схемой. Разрешение на один режим не даёт разрешения на другой.
 - Передача автомобиля: предлагается `OwnershipTransfer` либо защищённая одноразовая заявка/токен (выбор при проектировании): авто, инициатор, срок действия, хеш секрета, статус использования. Не хранить открытый секрет.
 
-## 9. Коммерческие отчёты (отложено)
+## 9. Публичные отчёты и задел коммерческой выдачи
 
-| Сущность | Предварительное назначение и поля |
+| Сущность | Назначение и поля |
 |---|---|
-| AutoReport | `id`, `autoId`, `generatedAt`, `snapshot`, `schemaVersion`, `status`. Снимок разрешённой истории; политика хранения требует согласования. |
-| ReportPurchase | `id`, `reportId`, `buyerId`, `amount`, `purchasedAt`, `accessExpiresAt?`, `status`. Право доступа покупателя. |
-| Payment | `id`, `purchaseId`, `provider`, `providerPaymentId`, `amount`, `status`, `createdAt`, `updatedAt`. Платёж; идемпотентность и проверка вебхуков — при реализации. |
+| AutoReport (`auto_reports`) | Реализовано миграциями `0012_public_reports` и `0013_public_report_hardening`: `id`, `publicCode` (`unique`), `autoId`, `licensePlateQueried`, `requestedByUserId?`, `coverAttachmentId?`, `schemaVersion` (`2`), `previewJson`, `snapshotJson`, `allowedAttachmentIds`, `accessMode` (`preview_only \| test_free \| paid`), `unlockedAt?`, `status` (`ready \| expired`), `generatedAt`, `expiresAt?`, `createdAt`. Неизменяемый снимок обезличенной истории с разбивкой по периодам владения и белым списком фото (`work_photo`, `part_photo`). |
+| ReportPurchase (отложено) | `id`, `reportId`, `buyerId`, `amount`, `purchasedAt`, `accessExpiresAt?`, `status`. Право доступа покупателя. |
+| Payment (отложено) | `id`, `purchaseId`, `provider`, `providerPaymentId`, `amount`, `status`, `createdAt`, `updatedAt`. Платёж; идемпотентность и проверка вебхуков — при реализации этапа 7. |
 
 ## 10. Отложенные сущности
 

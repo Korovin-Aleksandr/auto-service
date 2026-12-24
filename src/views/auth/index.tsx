@@ -4,15 +4,13 @@ import {
   ChevronRight,
   CircleAlert,
   CircleCheck,
-  Fuel,
-  NotebookText,
   Sparkles,
-  Trophy,
 } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { AuthForm } from '@/features/auth';
+import { PlateSearch } from '@/features/public-search';
 import { ScreenHeader } from '@/shared/ui/screen-header';
 
 import styles from './auth.module.css';
@@ -42,27 +40,6 @@ function AuthLink({ href, children }: { href: string; children: ReactNode }) {
 }
 
 export function LandingScreen() {
-  const highlights = [
-    {
-      icon: NotebookText,
-      tone: 'blue',
-      title: 'Единый бортжурнал',
-      description: 'ТО, ремонты, заправки, расходы, чеки и запчасти по месяцам',
-    },
-    {
-      icon: Fuel,
-      tone: 'green',
-      title: 'Расход с первой заправки',
-      description: 'Расчётный расход л/100 км, цена километра и графики трат',
-    },
-    {
-      icon: Trophy,
-      tone: 'amber',
-      title: 'Уровни и достижения',
-      description: 'Понятный прогресс автомобиля и личный опыт владельца',
-    },
-  ] as const;
-
   return (
     <main className={styles.landing}>
       <div className={styles.landingInner}>
@@ -77,27 +54,15 @@ export function LandingScreen() {
         <section className={styles.landingHero}>
           <span className={styles.heroPill}>
             <Sparkles size={13} aria-hidden="true" />
-            Цифровая биография вашего авто
+            Цифровой бортжурнал и отчёты
           </span>
-          <h1>Вся история машины в одном карманном гараже</h1>
+          <h1>Проверьте историю автомобиля по гос. номеру</h1>
           <p>
-            Фиксируйте обслуживание, заправки, пробег и бюджет, отслеживайте реальную стоимость владения и развивайте историю автомобиля.
+            Узнайте, ведётся ли цифровой журнал обслуживания автомобиля, посмотрите количество записей, число владельцев и наличие фото работ без регистрации.
           </p>
         </section>
 
-        <ul className={styles.featureList}>
-          {highlights.map(({ icon: Icon, tone, title, description }) => (
-            <li key={title} className={styles.featureItem}>
-              <span className={styles.featureIcon} data-tone={tone} aria-hidden="true">
-                <Icon size={18} />
-              </span>
-              <div>
-                <strong>{title}</strong>
-                <p>{description}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <PlateSearch />
 
         <div className={styles.landingActions}>
           <Link href="/register" className={styles.landingPrimary}>

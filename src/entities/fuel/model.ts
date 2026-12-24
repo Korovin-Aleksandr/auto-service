@@ -57,6 +57,8 @@ export type FuelRecordDto = {
 
 export type FuelSummaryDto = {
   totalLiters: string;
+  /** Total distance in km with 1 decimal place. */
+  totalDistanceKm: string;
   /** Whole kopecks as a decimal integer string. */
   totalExpenses: string;
   averagePricePerLiter: number | null;

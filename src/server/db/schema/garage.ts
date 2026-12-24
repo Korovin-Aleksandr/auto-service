@@ -92,6 +92,7 @@ export const autoOwnership = pgTable('auto_ownerships', {
     .on(table.userId, table.isPrimary.desc(), table.startedAt.desc(), table.createdAt.desc())
     .where(sql`${table.status} = 'active'`),
   index('auto_ownership_auto_idx').on(table.autoId),
+  index('auto_ownership_plate_idx').on(table.licensePlate, table.startedAt.desc(), table.createdAt.desc()),
   index('auto_ownership_cover_image_idx').on(table.coverImageId),
   check('auto_ownership_status_check', sql`
     (${table.status} = 'active' and ${table.endedAt} is null and ${table.saleMileage} is null and ${table.salePrice} is null)
@@ -121,6 +122,7 @@ export const autoLicensePlateHistory = pgTable('auto_license_plate_history', {
   uniqueIndex('auto_license_plate_history_active_key').on(table.ownershipId).where(sql`${table.effectiveTo} is null`),
   index('auto_license_plate_history_ownership_idx').on(table.ownershipId),
   index('auto_license_plate_history_auto_idx').on(table.autoId, table.effectiveFrom),
+  index('auto_license_plate_history_plate_idx').on(table.licensePlate, table.effectiveFrom.desc()),
   check('auto_license_plate_history_format', sql`${table.licensePlate} ~ '^[ABEKMHOPCTYX][0-9]{3}[ABEKMHOPCTYX]{2}[0-9]{2,3}$'`),
   check('auto_license_plate_history_range', sql`${table.effectiveTo} is null or ${table.effectiveTo} >= ${table.effectiveFrom}`),
 ]);

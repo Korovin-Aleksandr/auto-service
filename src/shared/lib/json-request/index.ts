@@ -41,6 +41,21 @@ function notifyJsonResponse(payload: unknown) {
   }
 }
 
+export function fetchJson(url: string): Promise<unknown> {
+  return trackRequestLoading(async () => {
+    const response = await fetch(url, { method: 'GET' });
+    const result: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      const error = errorSchema.safeParse(result);
+      throw new RequestError(
+        error.data?.message ?? 'Не удалось загрузить данные. Попробуйте ещё раз.',
+        error.data?.code, error.data?.fieldErrors, error.data?.details,
+      );
+    }
+    return result;
+  });
+}
+
 export function sendJson(url: string, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: object): Promise<unknown> {
   return trackRequestLoading(async () => {
     const response = await fetch(url, {

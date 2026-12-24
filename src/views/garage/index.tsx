@@ -413,11 +413,13 @@ export function AutoScreen({
               <span className={styles.ratingBadge} data-active={season.globalRank !== null || undefined}>
                 {season.globalRank !== null
                   ? `#${season.globalRank}${season.percentile !== null ? ` · Топ ${season.percentile}%` : ''}`
-                  : season.ineligibleReason === 'registered_after_start'
-                    ? `С ${season.nextSeasonTitle}`
-                    : season.ineligibleReason === 'archived'
-                      ? 'Архив'
-                      : 'Скрыт'}
+                  : !season.ratingEnabled && season.projectedGlobalRank !== null
+                    ? `Скрыт · ~#${season.projectedGlobalRank}`
+                    : season.ineligibleReason === 'registered_after_start'
+                      ? `С ${season.nextSeasonTitle}`
+                      : season.ineligibleReason === 'archived'
+                        ? 'Архив'
+                        : 'Скрыт'}
               </span>
             </div>
             <p className={styles.ratingMeta}>

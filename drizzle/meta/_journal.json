@@ -85,6 +85,20 @@
       "when": 1798014564229,
       "tag": "0011_auto_coauthors",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798034292593,
+      "tag": "0012_public_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798117314427,
+      "tag": "0013_public_report_hardening",
+      "breakpoints": true
     }
   ]
 }

@@ -56,24 +56,47 @@ export function SeasonBreakdownSheet({
             <p className={styles.subtitle}>
               {season.percentile !== null
                 ? <>Вы входите в <strong>Топ {season.percentile}%</strong> участников. </>
-                : season.ineligibleReason === 'registered_after_start'
-                  ? <>Предварительный результат. В зачёт — с <strong>{season.nextSeasonTitle}</strong>. </>
-                  : !season.ratingEnabled
-                    ? <>Участие в общем топе сейчас выключено. </>
-                    : null}
+                : !season.ratingEnabled && season.projectedGlobalRank !== null
+                  ? <>
+                      Автомобиль скрыт из рейтинга. Предполагаемое место: <strong>~#{season.projectedGlobalRank}</strong>
+                      {season.projectedPercentile !== null ? <> (Топ {season.projectedPercentile}%)</> : null}.{' '}
+                    </>
+                  : season.ineligibleReason === 'registered_after_start'
+                    ? <>Предварительный результат. В зачёт — с <strong>{season.nextSeasonTitle}</strong>. </>
+                    : !season.ratingEnabled
+                      ? <>Участие в общем топе сейчас выключено. </>
+                      : null}
               До конца сезона {season.daysRemaining} дн.
             </p>
             <div className={styles.rankGrid}>
               <div className={styles.rankTile}>
-                <strong>{season.globalRank ? `#${season.globalRank}` : '—'}</strong>
+                <strong>
+                  {season.globalRank
+                    ? `#${season.globalRank}`
+                    : season.projectedGlobalRank
+                      ? `~#${season.projectedGlobalRank}`
+                      : '—'}
+                </strong>
                 <span>Общий</span>
               </div>
               <div className={styles.rankTile}>
-                <strong>{season.brandRank ? `#${season.brandRank}` : '—'}</strong>
+                <strong>
+                  {season.brandRank
+                    ? `#${season.brandRank}`
+                    : season.projectedBrandRank
+                      ? `~#${season.projectedBrandRank}`
+                      : '—'}
+                </strong>
                 <span>{brandName ?? 'Марка'}</span>
               </div>
               <div className={styles.rankTile}>
-                <strong>{season.modelRank ? `#${season.modelRank}` : '—'}</strong>
+                <strong>
+                  {season.modelRank
+                    ? `#${season.modelRank}`
+                    : season.projectedModelRank
+                      ? `~#${season.projectedModelRank}`
+                      : '—'}
+                </strong>
                 <span>{modelName ?? 'Модель'}</span>
               </div>
             </div>

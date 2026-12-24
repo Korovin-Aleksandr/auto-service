@@ -66,6 +66,14 @@
   font-size: 1.08rem;
   font-weight: 800;
   letter-spacing: -0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wide {
+  width: min(calc(100% - 20px), 56rem);
+  max-height: 92dvh;
 }
 
 .trigger,

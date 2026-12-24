@@ -6,6 +6,7 @@ export {
   closeEndedSeasons,
   ensureCurrentSeason,
   getAutoSeasonSummary,
+  getRatingParticipantCard,
   getSeasonLeaderboardPage,
   syncAutoCurrentSeasonScore,
 } from './season';

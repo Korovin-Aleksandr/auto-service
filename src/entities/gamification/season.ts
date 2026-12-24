@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { achievementTierIds, type AchievementTier } from './model';
+
 export const seasonGroupIds = [
   'maintenance',
   'fuel',
@@ -95,8 +97,84 @@ export type SeasonSummaryDto = {
   modelRank: number | null;
   modelParticipants: number;
   percentile: number | null;
+  projectedGlobalRank: number | null;
+  projectedBrandRank: number | null;
+  projectedModelRank: number | null;
+  projectedPercentile: number | null;
   breakdown: SeasonBreakdownDto;
 };
+
+export type RatingParticipantAchievementDto = {
+  code: string;
+  title: string;
+  tier: AchievementTier | null;
+  periodYear: number | null;
+  xpAwarded: number;
+  unlockedAt: string;
+};
+
+export type RatingParticipantCardDto = {
+  autoId: string;
+  brand: string;
+  model: string;
+  productionYear: number | null;
+  licensePlate: string;
+  hasCover: boolean;
+  carLevel: number;
+  carTitle: string;
+  carXp: number;
+  seasonTitle: string;
+  seasonScore: number;
+  rawScoreTenths: number;
+  globalRank: number | null;
+  totalRecordsCount: number;
+  journalStartedAt: string | null;
+  daysTracked: number;
+  unlockedAchievements: RatingParticipantAchievementDto[];
+  seasonTrophies: SeasonTrophyDto[];
+};
+
+const ratingParticipantAchievementSchema = z.object({
+  code: z.string(),
+  title: z.string(),
+  tier: z.enum(achievementTierIds).nullable(),
+  periodYear: z.number().int().nullable(),
+  xpAwarded: z.number().int(),
+  unlockedAt: z.string(),
+});
+
+const seasonTrophySchema = z.object({
+  seasonCode: z.string(),
+  seasonTitle: z.string(),
+  code: z.enum(seasonAwardCodes),
+  title: z.string(),
+  xpAwarded: z.number().int(),
+  rank: z.number().int().nullable(),
+  awardedAt: z.string(),
+});
+
+export const ratingParticipantCardResponseSchema = z.object({
+  card: z.object({
+    autoId: z.string(),
+    brand: z.string(),
+    model: z.string(),
+    productionYear: z.number().int().nullable(),
+    licensePlate: z.string(),
+    hasCover: z.boolean(),
+    carLevel: z.number().int(),
+    carTitle: z.string(),
+    carXp: z.number().int(),
+    seasonTitle: z.string(),
+    seasonScore: z.number(),
+    rawScoreTenths: z.number(),
+    globalRank: z.number().int().nullable(),
+    totalRecordsCount: z.number().int(),
+    journalStartedAt: z.string().nullable(),
+    daysTracked: z.number().int(),
+    unlockedAchievements: z.array(ratingParticipantAchievementSchema),
+    seasonTrophies: z.array(seasonTrophySchema),
+  }),
+});
 
 export type LeaderboardSegment = 'global' | 'brand' | 'model';
 
