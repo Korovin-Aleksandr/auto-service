@@ -78,9 +78,14 @@ export function LandingScreen() {
   );
 }
 
-export function LoginScreen() {
+export function LoginScreen({ frozen = false }: { frozen?: boolean }) {
   return (
     <AuthScreen title="Вход" backHref="/">
+      {frozen && (
+        <p className={styles.error} role="alert">
+          <CircleAlert size={18} aria-hidden="true" />Аккаунт заморожен. Обратитесь в поддержку.
+        </p>
+      )}
       <AuthForm mode="login" />
       <div className={styles.links}>
         <AuthLink href="/register">Создать аккаунт</AuthLink>

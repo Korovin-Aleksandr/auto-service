@@ -11,7 +11,8 @@
 }
 
 .bar,
-.wide {
+.wide,
+.full {
   max-width: 440px;
   margin-inline: auto;
   display: flex;
@@ -23,6 +24,11 @@
 
 .wide {
   max-width: 720px;
+}
+
+.full {
+  max-width: 100%;
+  padding-inline: clamp(0px, 1.5vw, 12px);
 }
 
 .leading {

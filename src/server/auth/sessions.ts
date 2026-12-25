@@ -25,8 +25,11 @@ const sessionResultSchema = z.array(z.object({
 export async function readInitialUserSessions(): Promise<InitialSessionLoad> {
   const requestHeaders = await nextHeaders();
   const current = await getAuthSession();
-  if (!current?.user.emailVerified) {
-    return { message: 'Войдите в аккаунт.', needsLogin: true };
+  if (!current?.user.emailVerified || current.user.frozenAt) {
+    return {
+      message: current?.user.frozenAt ? 'Аккаунт заморожен. Обратитесь в поддержку.' : 'Войдите в аккаунт.',
+      needsLogin: true,
+    };
   }
   try {
     const response = await getAuth().api.listSessions({ headers: requestHeaders, asResponse: true });
@@ -58,6 +61,7 @@ export async function listUserSessions(request: Request) {
     const auth = getAuth();
     const current = await auth.api.getSession({ headers });
     if (!current?.user.emailVerified) return authError('UNAUTHENTICATED');
+    if (current.user.frozenAt) return authError('ACCOUNT_FROZEN');
 
     const response = await auth.api.listSessions({ headers, asResponse: true });
     if (!response.ok) return await adaptAuthResponse(response);
@@ -86,6 +90,7 @@ export async function revokeUserSession(request: Request, sessionId: string) {
     const auth = getAuth();
     const current = await auth.api.getSession({ headers });
     if (!current?.user.emailVerified) return authError('UNAUTHENTICATED');
+    if (current.user.frozenAt) return authError('ACCOUNT_FROZEN');
 
     const [target] = await getDb()
       .select({ token: session.token })

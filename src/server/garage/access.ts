@@ -29,6 +29,10 @@ export async function garageActor(request?: Request) {
     if (!request) redirect('/login');
     throw new GarageError(401, 'UNAUTHENTICATED', 'Войдите в аккаунт.');
   }
+  if (current.user.frozenAt) {
+    if (!request) redirect('/login?error=frozen');
+    throw new GarageError(403, 'ACCOUNT_FROZEN', 'Аккаунт заморожен. Обратитесь в поддержку.');
+  }
   return current.user;
 }
 

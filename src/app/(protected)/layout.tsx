@@ -9,6 +9,7 @@ import { PrivateHeader, PrivateShellFrame, PrivateTabs } from '@/widgets/private
 async function loadChromeAutos() {
   const session = await getAuthSession();
   if (!session?.user.emailVerified) redirect('/login');
+  if (session.user.frozenAt) redirect('/login?error=frozen');
   return listActiveAutoTargets(session.user.id);
 }
 

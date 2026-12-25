@@ -6,7 +6,7 @@
 
 | Сущность | Поля и назначение |
 |---|---|
-| User | `id`, `name`, `email`, `emailVerified`, `image?`, `role`, `createdAt`, `updatedAt`. Пользователь и глобальная роль (user/admin). |
+| User | `id`, `name`, `email`, `emailVerified`, `image?`, `role`, `frozenAt?`, `frozenReason?`, `createdAt`, `updatedAt`. Пользователь, глобальная роль (`user`/`admin`) и статус заморозки аккаунта (блокировка входа с причиной). |
 | Session | Сессия Better Auth: идентификатор, пользователь, токен, срок действия, служебные поля. |
 | Account | Учётная запись провайдера Better Auth, связь с пользователем, данные авторизации, включая защищённое представление пароля для входа по паролю. |
 | Verification | Временные данные подтверждения почты и восстановления доступа, срок действия. |
@@ -175,6 +175,7 @@
 | Сущность | Назначение и поля |
 |---|---|
 | AutoReport (`auto_reports`) | Реализовано миграциями `0012_public_reports` и `0013_public_report_hardening`: `id`, `publicCode` (`unique`), `autoId`, `licensePlateQueried`, `requestedByUserId?`, `coverAttachmentId?`, `schemaVersion` (`2`), `previewJson`, `snapshotJson`, `allowedAttachmentIds`, `accessMode` (`preview_only \| test_free \| paid`), `unlockedAt?`, `status` (`ready \| expired`), `generatedAt`, `expiresAt?`, `createdAt`. Неизменяемый снимок обезличенной истории с разбивкой по периодам владения и белым списком фото (`work_photo`, `part_photo`). |
+| AdminAuditLog (`admin_audit_logs`) | Реализовано миграцией `0014_admin_panel`: `id`, `adminUserId?` (`onDelete: set null`), `adminEmail`, `action`, `targetType` (`user \| auto \| ownership \| catalog`), `targetId?`, `summary`, `details?`, `createdAt`. Журнал аудита всех критических операций владельца в `/admin`. |
 | ReportPurchase (отложено) | `id`, `reportId`, `buyerId`, `amount`, `purchasedAt`, `accessExpiresAt?`, `status`. Право доступа покупателя. |
 | Payment (отложено) | `id`, `purchaseId`, `provider`, `providerPaymentId`, `amount`, `status`, `createdAt`, `updatedAt`. Платёж; идемпотентность и проверка вебхуков — при реализации этапа 7. |
 

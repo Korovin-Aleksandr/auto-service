@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { toNextJsHandler } from 'better-auth/next-js';
+import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { autoUrl } from '@/entities/auto';
@@ -11,6 +12,8 @@ import {
   signInSchema,
   signUpSchema,
 } from '@/entities/session';
+import { getDb } from '@/server/db';
+import { session as sessionTable, user as userTable } from '@/server/db/schema';
 import { listActiveAutoTargets } from '@/server/garage/autos';
 import { previewInvite } from '@/server/garage/coauthors';
 
@@ -136,6 +139,14 @@ export async function handleAuthPost(request: Request) {
         ? data.user.id
         : null;
       if (userId) {
+        const [accountRow] = await getDb()
+          .select({ frozenAt: userTable.frozenAt })
+          .from(userTable)
+          .where(eq(userTable.id, userId));
+        if (accountRow?.frozenAt) {
+          await getDb().delete(sessionTable).where(eq(sessionTable.userId, userId));
+          return authError('ACCOUNT_FROZEN');
+        }
         if (inviteToken) {
           redirectTo = `/invite/${inviteToken}`;
         } else {
@@ -147,6 +158,21 @@ export async function handleAuthPost(request: Request) {
       const responseHeaders = forwardedAuthHeaders(response);
       if (staleInviteCookie) responseHeaders.append('Set-Cookie', clearInviteCookieHeader);
       return authJson({ success: true, redirectTo }, { headers: responseHeaders });
+    }
+    if (endpoint === '/get-session' && response.ok) {
+      const headers = forwardedAuthHeaders(response);
+      const data: unknown = await response.json().catch(() => null);
+      if (!data || typeof data !== 'object' || !('user' in data)) {
+        return authError('UNAUTHENTICATED', { headers });
+      }
+      const u = (data as { user?: { id?: unknown; frozenAt?: unknown } }).user;
+      if (u && u.frozenAt) {
+        if (typeof u.id === 'string') {
+          await getDb().delete(sessionTable).where(eq(sessionTable.userId, u.id));
+        }
+        return authError('ACCOUNT_FROZEN');
+      }
+      return authJson({ success: true }, { headers });
     }
     const adapted = await adaptAuthResponse(response, endpoint);
     if (staleInviteCookie) adapted.headers.append('Set-Cookie', clearInviteCookieHeader);

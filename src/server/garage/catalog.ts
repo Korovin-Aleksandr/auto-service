@@ -5,6 +5,7 @@ import { cacheLife, cacheTag, revalidateTag } from 'next/cache';
 import type { z } from 'zod';
 
 import type { createCatalogSchema, editCatalogSchema } from '@/entities/auto';
+import { recordAdminAudit } from '@/server/admin/audit';
 import { getDb } from '@/server/db';
 import { autoBrand, autoModel } from '@/server/db/schema';
 
@@ -38,19 +39,35 @@ export async function saveCatalogItem(
   const db = getDb();
   const values = { name: item.name, slug: slugFor(item.name) };
   try {
-    if ('id' in item) {
-      const updated = item.kind === 'brand'
-        ? await db.update(autoBrand).set(values).where(eq(autoBrand.id, item.id)).returning({ id: autoBrand.id })
-        : await db.update(autoModel).set(values).where(eq(autoModel.id, item.id)).returning({ id: autoModel.id });
-      if (!updated.length) throw inaccessible();
-      revalidateTag(item.kind === 'brand' ? 'catalog-brands' : 'catalog-models', { expire: 0 });
-      return updated[0];
-    }
-    const [created] = item.kind === 'brand'
-      ? await db.insert(autoBrand).values(values).returning({ id: autoBrand.id })
-      : await db.insert(autoModel).values({ ...values, brandId: item.brandId }).returning({ id: autoModel.id });
+    const saved = await db.transaction(async (tx) => {
+      if ('id' in item) {
+        const updated = item.kind === 'brand'
+          ? await tx.update(autoBrand).set(values).where(eq(autoBrand.id, item.id)).returning({ id: autoBrand.id })
+          : await tx.update(autoModel).set(values).where(eq(autoModel.id, item.id)).returning({ id: autoModel.id });
+        if (!updated.length) throw inaccessible();
+        await recordAdminAudit(tx, actor, {
+          action: 'catalog.update',
+          targetType: 'catalog',
+          targetId: updated[0].id,
+          summary: `Переименован элемент справочника (${item.kind === 'brand' ? 'марка' : 'модель'}): ${item.name}`,
+          details: { kind: item.kind, name: item.name },
+        });
+        return updated[0];
+      }
+      const [created] = item.kind === 'brand'
+        ? await tx.insert(autoBrand).values(values).returning({ id: autoBrand.id })
+        : await tx.insert(autoModel).values({ ...values, brandId: item.brandId }).returning({ id: autoModel.id });
+      await recordAdminAudit(tx, actor, {
+        action: 'catalog.create',
+        targetType: 'catalog',
+        targetId: created.id,
+        summary: `Добавлен элемент справочника (${item.kind === 'brand' ? 'марка' : 'модель'}): ${item.name}`,
+        details: { kind: item.kind, name: item.name, ...('brandId' in item ? { brandId: item.brandId } : {}) },
+      });
+      return created;
+    });
     revalidateTag(item.kind === 'brand' ? 'catalog-brands' : 'catalog-models', { expire: 0 });
-    return created;
+    return saved;
   } catch (error) {
     const cause = error instanceof Error ? error.cause : null;
     const code = cause && typeof cause === 'object' && 'code' in cause ? cause.code : null;

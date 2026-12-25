@@ -9,6 +9,7 @@ export function ScreenHeader({
   titleContent,
   backHref,
   wide = false,
+  full = false,
   mark = true,
   action,
   titleAs: Title = 'h1',
@@ -17,13 +18,14 @@ export function ScreenHeader({
   titleContent?: ReactNode;
   backHref?: string;
   wide?: boolean;
+  full?: boolean;
   mark?: boolean;
   action?: ReactNode;
   titleAs?: 'h1' | 'p';
 }) {
   return (
     <header className={styles.header}>
-      <div className={wide ? styles.wide : styles.bar}>
+      <div className={full ? styles.full : wide ? styles.wide : styles.bar}>
         <div className={styles.leading}>
           {backHref ? (
             <Link className={styles.back} href={backHref} aria-label="Назад">

@@ -1,4 +1,5 @@
 export { account, accountRelations, rateLimit, session, sessionRelations, user, userRelations, verification } from './auth';
+export { adminAuditLog, type AdminAuditTargetType } from './admin';
 export { attachment } from './attachments';
 export {
   auto,

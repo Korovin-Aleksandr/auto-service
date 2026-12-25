@@ -99,6 +99,13 @@
       "when": 1798117314427,
       "tag": "0013_public_report_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798182165587,
+      "tag": "0014_admin_panel",
+      "breakpoints": true
     }
   ]
 }

@@ -50,6 +50,16 @@ function createAuth() {
           defaultValue: 'user',
           input: false,
         },
+        frozenAt: {
+          type: 'date',
+          required: false,
+          input: false,
+        },
+        frozenReason: {
+          type: 'string',
+          required: false,
+          input: false,
+        },
       },
     },
     emailAndPassword: {

@@ -28,12 +28,18 @@ npm test              # Юнит-тесты (node --test)
 node --env-file=.env ./node_modules/drizzle-kit/bin.cjs generate --name <migration_name>
 ```
 
-## Гараж и справочник
+## Гараж, справочник и админ-панель
 
-Миграции `0002_garage_catalog.sql` и `0003_journal_mileage.sql` создают стартовый справочник марок/моделей и категорий событий. Аккаунт с ролью `admin` и подтверждённым email может добавлять и переименовывать марки и модели на `/admin`. Регистрация создаёт пользователей с ролью `user`; повысить роль можно в PostgreSQL:
+Миграции `0002_garage_catalog.sql` и `0003_journal_mileage.sql` создают стартовый справочник марок/моделей и категорий событий. Аккаунт с ролью `admin` и подтверждённым email получает доступ к `/admin` (управление пользователями, автомобилями, периодами владения, справочником и аудит). Регистрация создаёт пользователей с ролью `user`; повысить существующий аккаунт можно в PostgreSQL:
 
 ```sql
-UPDATE "user" SET role = 'admin' WHERE email = 'admin@example.com';
+UPDATE "user" SET role = 'admin', email_verified = true WHERE email = 'admin@example.com';
+```
+
+Либо создать нового администратора напрямую через CLI-скрипт (интерактивно или через переменные `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`):
+
+```sh
+npm run admin:create
 ```
 
 Укажите `SUPPORT_EMAIL` в окружении, чтобы при конфликте VIN и на экране настроек владения отображалась ссылка на поддержку.

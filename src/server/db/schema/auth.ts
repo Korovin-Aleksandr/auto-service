@@ -1,5 +1,5 @@
 import { relations, sql } from 'drizzle-orm';
-import { bigint, boolean, check, index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, index, integer, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
 
 export const user = pgTable(
   'user',
@@ -15,8 +15,13 @@ export const user = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
     role: text('role', { enum: ['user', 'admin'] }).default('user').notNull(),
+    frozenAt: timestamp('frozen_at', { withTimezone: true }),
+    frozenReason: varchar('frozen_reason', { length: 500 }),
   },
-  (table) => [check('user_role_check', sql`${table.role} in ('user', 'admin')`)],
+  (table) => [
+    check('user_role_check', sql`${table.role} in ('user', 'admin')`),
+    check('user_frozen_reason_check', sql`${table.frozenReason} is null or ${table.frozenAt} is not null`),
+  ],
 );
 
 export const session = pgTable(

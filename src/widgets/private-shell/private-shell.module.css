@@ -20,6 +20,12 @@
   background: var(--canvas);
 }
 
+@media (min-width: 768px) {
+  .content:has([data-admin-fullwidth='true']) {
+    grid-template-columns: clamp(16px, 2.5vw, 32px) minmax(0, 1fr) clamp(16px, 2.5vw, 32px);
+  }
+}
+
 .content > * {
   grid-column: 2;
   min-width: 0;

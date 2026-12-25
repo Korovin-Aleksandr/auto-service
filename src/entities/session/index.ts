@@ -36,6 +36,7 @@ export type AuthErrorDto = {
     | 'VALIDATION_ERROR'
     | 'INVALID_CREDENTIALS'
     | 'EMAIL_NOT_VERIFIED'
+    | 'ACCOUNT_FROZEN'
     | 'INVALID_TOKEN'
     | 'UNAUTHENTICATED'
     | 'SESSION_NOT_FRESH'

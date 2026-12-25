@@ -67,8 +67,15 @@
 | GET `/autos/[autoId]/analytics` | Агрегаты |
 | GET/POST `/autos/[autoId]/attachments` | Метаданные/загрузка |
 | GET/DELETE `/autos/[autoId]/attachments/[attachmentId]` | Разрешённый доступ/удаление |
-| GET/PATCH `/admin/catalog/...` | Управление справочниками |
-| GET/PATCH `/admin/users/...` | Админ-операции с минимальными данными |
+| GET/POST/PATCH `/admin/catalog` | Управление справочниками марок и моделей |
+| GET `/admin/stats` | Сводная статистика платформы |
+| GET/POST `/admin/users` | Список/поиск и создание пользователей |
+| GET/PATCH/DELETE `/admin/users/[userId]` | Карточка, редактирование и каскадное удаление пользователя |
+| POST/DELETE `/admin/users/[userId]/freeze` | Заморозка (с отзывом сессий) и разморозка профиля |
+| GET/POST `/admin/autos` | Список/поиск и добавление автомобиля с владением |
+| GET/PATCH/DELETE `/admin/autos/[autoId]` | Карточка, редактирование всех полей авто и каскадное удаление |
+| POST/PATCH/DELETE `/admin/autos/[autoId]/ownerships/...` | Добавление, редактирование и удаление периодов владения |
+| GET `/admin/audit` | Журнал аудита административных действий |
 | POST `/autos/[autoId]/ownership-claims` | PUBLIC: заявка |
 | POST `/autos/[autoId]/ownership-transfers` | PUBLIC: код передачи |
 | POST `/ownership-transfers/accept` | PUBLIC: принятие |
@@ -322,3 +329,42 @@ DTO для передачи владения, файлов и платежей, 
 - Поиск на главной (`/`) выполняется только по гос. номеру (без регистрации, с нормализацией кириллицы/латиницы). Поверхностный предпросмотр (`preview`) показывает подписанную миниатюру обложки (без раскрытия внутреннего `autoId`), марку/модель/год, гос. номер, маскированный VIN (`JTN•••••••48291`), общее количество записей, дату начала ведения журнала, количество периодов владения и наличие фото работ/запчастей.
 - Полный снимок отчёта (`auto_reports.snapshot_json`, `schemaVersion = 2`, срок жизни `expires_at` = 72 часа) доступен по ссылке `/reports/[code]` (с `robots: noindex, nofollow`) без регистрации и не зависит от флага публичности рейтинга (`rating_enabled`). История обслуживания группируется по обезличенным периодам владения (`ownerPeriods`: «Владелец 1», «Владелец 2» и т. д. с датами владения и их событиями). Из отчёта строго исключены полный VIN, имена/ID владельца и соавторов, суммы покупок/продаж, расходы в рублях, а также чеки (`receipt`), заказ-наряды (`work_order`), диагностика (`diagnostics`), прочие документы (`other`) и любые вложения заправок/расходов.
 - Отчёт всегда создаётся в режиме `preview_only` (с короткой дедупликацией повторных запросов). Инфраструктура этапа монетизации (`REPORTS_BILLING_ENABLED`, `access_mode: preview_only | test_free | paid`, слой `src/server/reports/entitlements.ts`) позволяет открыть отчёт тестовой кнопкой при `REPORTS_BILLING_ENABLED=false` и физически блокирует `snapshot` и вложения до оплаты при `REPORTS_BILLING_ENABLED=true`.
+
+### Контракт административной панели (этап 1: пользователи, авто, владения, каталог, аудит)
+
+Все эндпоинты `/api/admin/*` доступны только авторизованному пользователю с `role = 'admin'`, подтверждённым email и незамороженным аккаунтом; чужим пользователям возвращается `404`. Все мутации проверяют `Origin` и фиксируются в таблице `admin_audit_logs` в рамках операции.
+
+| Метод и URL | Запрос | Успех |
+|---|---|---|
+| `GET /api/admin/stats` | — | `200 { stats }` (счётчики пользователей, замороженных, авто, активных владений, записей и отчётов) |
+| `GET /api/admin/users` | `search?`, `role?`, `status?` (`all`/`active`/`frozen`), `page?` | `200 { users, total, page, pageSize }` |
+| `POST /api/admin/users` | `{ name, email, password, role, emailVerified }` | `201 { user }` |
+| `GET /api/admin/users/[userId]` | — | `200 { user }` |
+| `PATCH /api/admin/users/[userId]` | `{ name?, email?, role?, emailVerified?, newPassword? }` | `200 { user }` (запрещено понижать роль самому себе) |
+| `POST /api/admin/users/[userId]/freeze` | `{ reason }` | `200 { user }` (замораживает профиль и удаляет все сессии; запрещено для самого себя) |
+| `DELETE /api/admin/users/[userId]/freeze` | — | `200 { user }` (снимает заморозку) |
+| `DELETE /api/admin/users/[userId]` | — | `200 { success: true, deletedAutos, deletedS3Objects, s3CleanupWarning? }` (каскадное удаление с очисткой S3; запрещено для самого себя) |
+| `GET /api/admin/autos` | `search?`, `brandId?`, `page?` | `200 { autos, total, page, pageSize }` |
+| `POST /api/admin/autos` | Все поля `Auto` + начальное владение (`userId`, `licensePlate`, `startedAt`, ...) | `201 { auto }` |
+| `GET /api/admin/autos/[autoId]` | — | `200 { auto }` (данные авто + все периоды владения со счётчиками записей) |
+| `PATCH /api/admin/autos/[autoId]` | Любые поля `Auto`, включая `vin`, марку, модель, ТТХ | `200 { auto }` |
+| `DELETE /api/admin/autos/[autoId]` | — | `200 { success: true, deletedS3Objects, s3CleanupWarning? }` (каскадное удаление авто, всех периодов, записей, отчётов и S3) |
+| `POST /api/admin/autos/[autoId]/ownerships` | Новый период владения (`userId`, `licensePlate`, `startedAt`, `endedAt?`, `status`, ...) | `201 { ownership }` |
+| `PATCH /api/admin/autos/[autoId]/ownerships/[ownershipId]` | Редактирование любых полей периода, включая смену владельца (`userId`), `startedAt`, `endedAt`, `status`, `licensePlate`, `isPrimary`, `ratingEnabled` | `200 { ownership }` |
+| `DELETE /api/admin/autos/[autoId]/ownerships/[ownershipId]` | — | `200 { success: true, deletedS3Objects, s3CleanupWarning? }` |
+| `GET /api/admin/autos/[autoId]/records` | `ownershipId?` | `200 { events, fuelRecords, expenses, mileageRecords, attachments }` |
+| `POST /api/admin/autos/[autoId]/events` | Поля события (`ownershipId`, категория, дата, пробег, стоимость работ, позиции) | `201 { event }` |
+| `PATCH /api/admin/autos/[autoId]/events/[eventId]` | Поля события (с записью ревизии) | `200 { event }` |
+| `DELETE /api/admin/autos/[autoId]/events/[eventId]` | — | `200 { success: true, deletedS3Objects, s3CleanupWarning? }` |
+| `POST /api/admin/autos/[autoId]/fuel` | Поля заправки (`ownershipId`, время, топливо, литры, цена/л, расстояние, одометр) | `201 { fuelRecord }` |
+| `PATCH /api/admin/autos/[autoId]/fuel/[fuelRecordId]` | Поля заправки (с пересчётом связанного расхода и пробега) | `200 { fuelRecord }` |
+| `DELETE /api/admin/autos/[autoId]/fuel/[fuelRecordId]` | — | `200 { success: true, deletedS3Objects, s3CleanupWarning? }` |
+| `POST /api/admin/autos/[autoId]/expenses` | Поля ручного расхода (`ownershipId`, категория ≠ `fuel`, сумма, дата) | `201 { expense }` |
+| `PATCH /api/admin/autos/[autoId]/expenses/[expenseId]` | Поля ручного расхода (`source = 'manual'`) | `200 { expense }` |
+| `DELETE /api/admin/autos/[autoId]/expenses/[expenseId]` | — | `200 { success: true, deletedS3Objects, s3CleanupWarning? }` |
+| `POST /api/admin/autos/[autoId]/mileage` | Поля ручного пробега (`ownershipId`, дата, пробег, примечание) | `201 { mileageRecord }` |
+| `PATCH /api/admin/autos/[autoId]/mileage/[recordId]` | Поля ручного пробега (`source = 'manual'`) | `200 { mileageRecord }` |
+| `DELETE /api/admin/autos/[autoId]/mileage/[recordId]` | — | `200 { success: true }` |
+| `GET /api/admin/attachments/[attachmentId]` | `variant=thumbnail`, `download=1` | `200` поток файла (`private, no-store`) |
+| `DELETE /api/admin/attachments/[attachmentId]` | — | `200 { success: true, deletedS3Objects, s3CleanupWarning? }` |
+| `GET /api/admin/audit` | `targetType?`, `page?` | `200 { logs, total, page, pageSize }` |

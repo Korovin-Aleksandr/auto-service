@@ -107,8 +107,8 @@ export function ProfileScreen({ profile, gamification, achievementsHref, admin, 
             <Link className={styles.menuRow} href="/admin">
               <span className={styles.menuIcon} data-tone="violet" aria-hidden="true"><Database size={17} /></span>
               <span className={styles.menuCopy}>
-                <strong>Справочник автомобилей</strong>
-                <small>Раздел администратора</small>
+                <strong>Админ-панель</strong>
+                <small>Пользователи, авто, справочник и аудит</small>
               </span>
               <ChevronRight size={18} className={styles.menuChevron} aria-hidden="true" />
             </Link>
